@@ -3,12 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jay Peak Run Tracker</title>
+<title>Jay Weather MS</title>
 <meta name="description" content="Run-to-run changes in the GFS snow forecast for Jay Peak, Vermont.">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Jay Runs">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jay Weather MS">
+<meta name="application-name" content="Jay Weather MS">
 <meta name="theme-color" content="#257de0">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23257de0'/%3E%3Cpath d='M8 50 26 18l8 14 6-8 16 26z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
 <style>
 :root{--bg:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--blue:#257de0;--up:37,125,224;--dn:236,70,71;--bd:rgba(11,11,11,.1)}
 @media(prefers-color-scheme:dark){:root{--bg:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--blue:#338ced;--up:51,140,237;--dn:235,98,99;--bd:rgba(255,255,255,.1)}}
@@ -428,7 +432,7 @@ $('app').innerHTML=`
   <li><b>Orographic lift alert</b> scores each of the next 48 hours on four 850 mb ingredients: wind direction (best from the northwest), wind speed, humidity and the Froude number. The level rates the best 6-hour stretch from 0 to 5. It is a rule-of-thumb index, not a calibrated probability, and it measures lift, not snowfall.</li>
   <li><b>Expect low totals.</b> The GFS grid point here sits near 1,300 ft and cannot resolve Jay's upslope snow. Read the changes between runs more than the amounts.</li>
   <li>The newest run's upper-air data can arrive a few hours after its precipitation; until then those columns show a dash.</li></ul></section>
-<footer>Weather data from <a href="https://open-meteo.com/">Open-Meteo.com</a>: NOAA GFS, GEFS and HRRR, and ECMWF IFS. Location 44.924, −72.526.</footer>`;
+<footer>Weather data from <a href="https://open-meteo.com/">Open-Meteo.com</a>: NOAA GFS, GEFS and HRRR, and ECMWF IFS. Location 44.924, −72.526. A personal project, not affiliated with Jay Peak Resort.</footer>`;
 $('hz').value=S.horizon;$('nr').value=S.nRuns;
 document.addEventListener('click',e=>{
   const w=e.target.closest('[data-win]'),c=e.target.closest('[data-cum]');
