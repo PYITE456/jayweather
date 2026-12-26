@@ -191,14 +191,14 @@ function hourly(R,a,b){
   }
   return o;
 }
-function storms(hs){ // stretches of snow, bridging breaks under 6 hours, at least 1 in at 10:1
+function storms(hs,need=true){ // stretches of snow, bridging breaks under 6 hours, at least 1 in at 10:1
   const ev=[];let cur=null,gap=0;
   hs.forEach((h,j)=>{if(h.swe>=0.1){if(!cur)cur={lo:j,hi:j};cur.hi=j;gap=0;}else if(cur&&++gap>=6){ev.push(cur);cur=null;gap=0;}});
   if(cur)ev.push(cur);
   return ev.map(e=>{const x=hs.slice(e.lo,e.hi+1),sn=x.filter(h=>h.swe>=0.1),sum=(arr,k)=>arr.reduce((q,h)=>q+(h[k]||0),0),swe=sum(x,'swe'),snow=sum(x,'snow');
     const n3=Math.max(1,Math.round(sn.length/3)),rr=arr=>{const w=sum(arr,'swe');return w>0?sum(arr,'snow')*25.4/w:null;},wm=k=>{const v=sn.filter(h=>h[k]!=null);const w=sum(v,'swe');return w>0?v.reduce((q,h)=>q+h[k]*h.swe,0)/w:null;};
     return{h:x,from:x[0].t-H,to:x[x.length-1].t,swe,snow,ok:sn.every(h=>h.ratio!=null),ratio:rr(x),r0:rr(sn.slice(0,n3)),r1:rr(sn.slice(-n3)),mph:wm('mph'),ts:wm('ts')};
-  }).filter(e=>e.swe*10/25.4>=1&&e.ok).slice(0,3);
+  }).filter(e=>e.swe*10/25.4>=1&&(!need||e.ok)).slice(0,3);
 }
 // ----- NBM (National Blend of Models): its own snowfall, so snow / liquid gives a second ratio -----
 function nbmAgg(a,b){
@@ -293,7 +293,13 @@ async function load(){
 }
 
 /* ---------- rendering ---------- */
-const windows=()=>{const n=D.now;return{'12':[n,n+12*H,'next 12 hours'],'24':[n,n+24*H,'next 24 hours'],'48':[n,n+48*H,'next 48 hours'],tot:[n,n+S.horizon*24*H,`next ${S.horizon} days`]};};
+const windows=()=>{
+  const n=D.now,end=n+S.horizon*24*H,W={'12':[n,n+12*H,'next 12 hours'],'24':[n,n+24*H,'next 24 hours'],'48':[n,n+48*H,'next 48 hours']};
+  // next storm: first snow event of an inch or more in the newest GFS run, padded 6 hours each side to absorb timing shifts between runs
+  const e=storms(hourly(D.gfs[0],n,end),false)[0];
+  if(e){const a=Math.max(n,e.from-6*H),b=e.to+6*H;W.st=[a,b,`next storm, ${fFull.format(a*1e3)} to ${fFull.format(b*1e3)} ET`];}
+  W.tot=[n,end,`next ${S.horizon} days`];return W;
+};
 const COLS=[
   {k:'s10',h:'10:1',u:'snow in',d:1,th:1},{k:'sK',h:'Kuchera',u:'snow in',d:1,th:1},{k:'qpf',h:'QPF',u:'in',d:2,th:.1},{k:'ratio',h:'Avg ratio',u:'Kuchera',d:0,th:2,sfx:':1'},
   {k:'mix',h:'Snow/rain/ice',u:'% of QPF'},
@@ -407,7 +413,7 @@ function ratioCard(w){
 function tiles(W){
   $('tiles').innerHTML=Object.keys(W).map(k=>{
     const[a,b,l]=W[k],A=D.gfs.map(R=>agg(R,a,b)),c=A[0],p=A[1],vals=A.filter(Boolean).map(x=>x.s10),e=ensAgg(D.gefs,a,b),es=e&&e.map(x=>x.s10);
-    return`<button class="tile" data-win="${k}" aria-pressed="${k===S.win}"><span class="tl">10:1 snow, ${l}${k==='tot'?' <span class="tag">long-range view</span>':''}</span><span class="tv">${c?f(c.s10):'—'}<small>in</small></span><span class="td">${c&&p?dTxt(c.s10-p.s10,1)+' vs prior run':'&nbsp;'}</span>${spark(A.map(x=>x?x.s10:null).reverse())}<span class="ts">Kuchera ${c?f(c.sK):'—'} in · QPF ${c?f(c.qpf,2):'—'} in</span><span class="ts">Last ${vals.length} runs: ${vals.length?f(Math.min(...vals))+' to '+f(Math.max(...vals)):'—'} in</span><span class="ts">GEFS 10–90%: ${es?f(pct(es,.1))+' to '+f(pct(es,.9)):'—'} in</span></button>`;
+    return`<button class="tile" data-win="${k}" aria-pressed="${k===S.win}"><span class="tl">10:1 snow, ${k==='st'?'next storm':l}${k==='tot'?' <span class="tag">long-range view</span>':''}</span><span class="tv">${c?f(c.s10):'—'}<small>in</small></span><span class="td">${c&&p?dTxt(c.s10-p.s10,1)+' vs prior run':'&nbsp;'}</span>${spark(A.map(x=>x?x.s10:null).reverse())}<span class="ts">Kuchera ${c?f(c.sK):'—'} in · QPF ${c?f(c.qpf,2):'—'} in</span><span class="ts">Last ${vals.length} runs: ${vals.length?f(Math.min(...vals))+' to '+f(Math.max(...vals)):'—'} in</span><span class="ts">GEFS 10–90%: ${es?f(pct(es,.1))+' to '+f(pct(es,.9)):'—'} in</span></button>`;
   }).join('');
 }
 function table(A){
@@ -465,8 +471,8 @@ function timing(w){
 }
 function render(){
   if(!D)return;
-  const W=windows(),w=W[S.win],A=D.gfs.map(R=>agg(R,w[0],w[1]));
-  $('status').textContent=`Updated ${fFull.format(D.loaded)} ET · latest GFS run ${runLabel(D.gfs[0].run)} · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET`;
+  const W=windows(),noSt=S.win==='st'&&!W.st,w=W[S.win]||W['48'],A=D.gfs.map(R=>agg(R,w[0],w[1]));
+  $('status').textContent=`Updated ${fFull.format(D.loaded)} ET · latest GFS run ${runLabel(D.gfs[0].run)} · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET${noSt?` · no storm of an inch or more in the next ${S.horizon} days, so showing 48 hours`:''}`;
   $('winT').textContent=w[2];$('cumT').textContent=W.tot[2];$('timT').textContent=W.tot[2];$('othT').textContent=w[2];
   trends(W);tiles(W);oroCard();table(A);cumChart(W.tot);ratioCard(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
   document.querySelectorAll('.seg [data-win]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.win===S.win));
@@ -477,12 +483,12 @@ function render(){
 $('app').innerHTML=`
 <header><h1>Jay Peak Run Tracker</h1><p class="sub">How each new GFS run changes the snow forecast for Jay Peak, Vermont.</p></header>
 <div class="ctl">
-  <div class="seg" role="group" aria-label="Period"><button data-win="12">12 h</button><button data-win="24">24 h</button><button data-win="48">48 h</button><button data-win="tot">Total</button></div>
+  <div class="seg" role="group" aria-label="Period"><button data-win="12">12 h</button><button data-win="24">24 h</button><button data-win="48">48 h</button><button data-win="st">Next storm</button><button data-win="tot">Total</button></div>
   <label>Long-range view (Total): <select id="hz"><option value="5">5 days</option><option value="7">7 days</option><option value="10">10 days</option></select></label>
   <label>Runs shown <select id="nr"><option>4</option><option>8</option><option>12</option></select></label>
   <button id="rf">Refresh</button>
 </div>
-<p class="hint">12 h, 24 h and 48 h set the period for the tables and ensemble. Sections tagged “long-range view” always cover the 5, 7 or 10 days chosen here.</p>
+<p class="hint">12 h, 24 h, 48 h and Next storm set the period for the tables and ensemble. Next storm is the first snow event of an inch or more in the newest GFS run, plus 6 hours either side. Sections tagged “long-range view” always cover the 5, 7 or 10 days chosen here.</p>
 <p id="status" class="status">Loading…</p>
 <section id="trends" class="card notes"></section>
 <section id="tiles" class="tiles"></section>
