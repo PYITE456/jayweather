@@ -371,7 +371,7 @@ function trends(W){
   $('trends').replaceChildren(Object.assign(document.createElement('h2'),{textContent:'Trends to call out'}),ul);
 }
 function ratioCard(w){
-  const a=w[0],b=w[1],bi=D.gfs.findIndex(R=>R.hasP),el=$('ratio'),head=`<h2>Snow ratio by hour <small>${w[2]}${bi>=0?' · GFS '+runLabel(D.gfs[bi].run):''}${D.nbm?' · NBM '+runLabel(D.nbm.run):''}</small></h2>`;
+  const a=w[0],b=w[1],bi=D.gfs.findIndex(R=>R.hasP),el=$('ratio'),head=`<h2>Snow ratio by hour <small>${w[2]}${bi>=0?' · GFS '+runLabel(D.gfs[bi].run):''}${D.nbm?' · NBM '+runLabel(D.nbm.run):''}</small> <span class="tag">long-range view</span></h2>`;
   if(bi<0){el.innerHTML=head+'<p class="na">Upper-air data is not available yet.</p>';return;}
   const R=D.gfs[bi],ev=storms(hourly(R,a,b)),prev=D.gfs.slice(bi+1).find(x=>x.hasP);
   if(!ev.length){el.innerHTML=head+`<p class="na">No snow event of an inch or more in the ${w[2]}.</p>`;return;}
@@ -407,7 +407,7 @@ function ratioCard(w){
 function tiles(W){
   $('tiles').innerHTML=Object.keys(W).map(k=>{
     const[a,b,l]=W[k],A=D.gfs.map(R=>agg(R,a,b)),c=A[0],p=A[1],vals=A.filter(Boolean).map(x=>x.s10),e=ensAgg(D.gefs,a,b),es=e&&e.map(x=>x.s10);
-    return`<button class="tile" data-win="${k}" aria-pressed="${k===S.win}"><span class="tl">10:1 snow, ${l}</span><span class="tv">${c?f(c.s10):'—'}<small>in</small></span><span class="td">${c&&p?dTxt(c.s10-p.s10,1)+' vs prior run':'&nbsp;'}</span>${spark(A.map(x=>x?x.s10:null).reverse())}<span class="ts">Kuchera ${c?f(c.sK):'—'} in · QPF ${c?f(c.qpf,2):'—'} in</span><span class="ts">Last ${vals.length} runs: ${vals.length?f(Math.min(...vals))+' to '+f(Math.max(...vals)):'—'} in</span><span class="ts">GEFS 10–90%: ${es?f(pct(es,.1))+' to '+f(pct(es,.9)):'—'} in</span></button>`;
+    return`<button class="tile" data-win="${k}" aria-pressed="${k===S.win}"><span class="tl">10:1 snow, ${l}${k==='tot'?' <span class="tag">long-range view</span>':''}</span><span class="tv">${c?f(c.s10):'—'}<small>in</small></span><span class="td">${c&&p?dTxt(c.s10-p.s10,1)+' vs prior run':'&nbsp;'}</span>${spark(A.map(x=>x?x.s10:null).reverse())}<span class="ts">Kuchera ${c?f(c.sK):'—'} in · QPF ${c?f(c.qpf,2):'—'} in</span><span class="ts">Last ${vals.length} runs: ${vals.length?f(Math.min(...vals))+' to '+f(Math.max(...vals)):'—'} in</span><span class="ts">GEFS 10–90%: ${es?f(pct(es,.1))+' to '+f(pct(es,.9)):'—'} in</span></button>`;
   }).join('');
 }
 function table(A){
@@ -478,10 +478,11 @@ $('app').innerHTML=`
 <header><h1>Jay Peak Run Tracker</h1><p class="sub">How each new GFS run changes the snow forecast for Jay Peak, Vermont.</p></header>
 <div class="ctl">
   <div class="seg" role="group" aria-label="Period"><button data-win="12">12 h</button><button data-win="24">24 h</button><button data-win="48">48 h</button><button data-win="tot">Total</button></div>
-  <label>Total covers <select id="hz"><option value="5">5 days</option><option value="7">7 days</option><option value="10">10 days</option></select></label>
+  <label>Long-range view (Total): <select id="hz"><option value="5">5 days</option><option value="7">7 days</option><option value="10">10 days</option></select></label>
   <label>Runs shown <select id="nr"><option>4</option><option>8</option><option>12</option></select></label>
   <button id="rf">Refresh</button>
 </div>
+<p class="hint">12 h, 24 h and 48 h set the period for the tables and ensemble. Sections tagged “long-range view” always cover the 5, 7 or 10 days chosen here.</p>
 <p id="status" class="status">Loading…</p>
 <section id="trends" class="card notes"></section>
 <section id="tiles" class="tiles"></section>
@@ -489,7 +490,7 @@ $('app').innerHTML=`
 <section class="card"><h2>Run-to-run changes <small id="winT"></small></h2>
   <p class="hint">Newest run on top. The small line under each number is the change from the run before it. Blue shading means snowier, colder or wetter than the prior run; red means the opposite.</p>
   <div class="scroll"><table id="runs"></table></div></section>
-<section class="card"><h2>Accumulation by run <small id="cumT"></small></h2>
+<section class="card"><h2>Accumulation by run <small id="cumT"></small> <span class="tag">long-range view</span></h2>
   <div class="ctl"><div class="seg" role="group" aria-label="Measure"><button data-cum="s10">Snow 10:1</button><button data-cum="sK">Snow Kuchera</button><button data-cum="qpf">QPF</button></div></div>
   <div id="cum" class="chart"></div>
   <p class="hint">One line per GFS run, in inches accumulated from now. The thick line is the newest run and lines fade with age. Lines that sit close together mean the runs agree. Kuchera needs upper-air data, so the newest run can be missing from that view for a few hours.</p></section>
@@ -499,7 +500,7 @@ $('app').innerHTML=`
 <section class="card"><h2>Other models <small id="othT"></small></h2><div class="scroll"><table id="others"></table></div>
   <p id="nbmLine" class="es"></p>
   <p class="hint">Latest run of each. HRRR only reaches 48 hours. ECMWF uses its latest 00Z or 12Z run.</p></section>
-<section class="card"><h2>Storm timing <small id="timT"></small></h2><div class="scroll"><table id="timing"></table></div>
+<section class="card"><h2>Storm timing <small id="timT"></small> <span class="tag">long-range view</span></h2><div class="scroll"><table id="timing"></table></div>
   <p class="hint">The main event is the stretch of snow around the heaviest 3 hours, with breaks under 6 hours bridged. Times are Eastern. Beyond 5 days the GFS reports in 3-hour steps, so timing is coarser.</p></section>
 <section class="card notes"><h2>How the numbers are worked out</h2><ul>
   <li><b>Periods</b> start at the current hour and are identical for every run, so differences between rows are forecast changes, not different time spans.</li>
