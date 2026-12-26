@@ -14,8 +14,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <style>
-:root{--bg:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--blue:#257de0;--up:37,125,224;--dn:236,70,71;--bd:rgba(11,11,11,.1)}
-@media(prefers-color-scheme:dark){:root{--bg:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--blue:#338ced;--up:51,140,237;--dn:235,98,99;--bd:rgba(255,255,255,.1)}}
+:root{--rw:#c96a14;--ra:#9a9a9a;--rf:#2f7de0;--rv:#123f86;--bg:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--blue:#257de0;--up:37,125,224;--dn:236,70,71;--bd:rgba(11,11,11,.1)}
+@media(prefers-color-scheme:dark){:root{--rw:#e19a4f;--ra:#7d7d7d;--rf:#3d8bea;--rv:#b9d7f7;--bg:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--blue:#338ced;--up:51,140,237;--dn:235,98,99;--bd:rgba(255,255,255,.1)}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
 #app{max-width:1180px;margin:0 auto;padding:16px 14px 40px}
@@ -65,6 +65,10 @@ footer{font-size:12.5px;margin-top:8px}footer a{color:inherit}
 .chip{display:inline-block;min-width:22px;text-align:center;border:1px solid var(--bd);border-radius:5px;margin:2px 2px 0 0;color:var(--ink);font-variant-numeric:tabular-nums}
 #oro .es{margin:4px 0}
 #trends ul{font-size:15px}#trends{margin-bottom:12px}
+.rw{fill:var(--rw);background:var(--rw)}.ra{fill:var(--ra);background:var(--ra)}.rf{fill:var(--rf);background:var(--rf)}.rv{fill:var(--rv);background:var(--rv)}
+.rkey{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin:6px 0 10px}.rkey i,.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}.rkey small{color:var(--ink2)}
+.storm{margin:0 0 16px}.storm h3{margin:10px 0 2px}.storm .es{margin:2px 0 8px;font-size:13.5px}
+details{margin-top:6px;font-size:13.5px}summary{cursor:pointer;color:var(--ink2);padding:4px 0}
 </style>
 </head>
 <body>
@@ -173,6 +177,27 @@ function oro(R,a,b){
   return{lvl:best<0.1?0:best<0.25?1:best<0.4?2:best<0.55?3:best<0.75?4:5,score:best,from:w[0].t-H,to:w[5].t,hrs:hs.filter(x=>x.h>=0.5).length,n:hs.length,
     dir:(Math.atan2(u,v)*180/Math.PI+360)%360,mph:avg('mph'),rh:avg('rh'),fr:avg('fr'),ts:avg('ts')};
 }
+// ----- hourly snow ratio -----
+const RCLS=[[9,'wet and heavy','rw','under 9:1'],[13,'average','ra','9 to 13:1'],[18,'fluffy','rf','13 to 18:1'],[1e9,'very fluffy','rv','18:1 and up']];
+const rcls=r=>RCLS.find(c=>r<c[0]);
+function hourly(R,a,b){
+  const o=[];
+  for(let i=0;i<R.t.length;i++){
+    const t=R.t[i];if(t<=a)continue;if(t>b||R.qpf[i]==null)break;
+    const pf=prof(R,i),has=pf.some(x=>x[2]),k=has?kuchera(pf):null,ts=has?tAt(pf,3900/3.2808):null,kk=R.p?R.pi.get(t):null,w=kk==null?null:(R.p.wind_speed_850hPa||[])[kk];
+    o.push({t,swe:R.swe[i],ratio:k,snow:k==null?null:R.swe[i]*k/25.4,ts:ts==null?null:ts*1.8+32,mph:w==null?null:w*0.6214});
+  }
+  return o;
+}
+function storms(hs){ // stretches of snow, bridging breaks under 6 hours, at least 1 in at 10:1
+  const ev=[];let cur=null,gap=0;
+  hs.forEach((h,j)=>{if(h.swe>=0.1){if(!cur)cur={lo:j,hi:j};cur.hi=j;gap=0;}else if(cur&&++gap>=6){ev.push(cur);cur=null;gap=0;}});
+  if(cur)ev.push(cur);
+  return ev.map(e=>{const x=hs.slice(e.lo,e.hi+1),sn=x.filter(h=>h.swe>=0.1),sum=(arr,k)=>arr.reduce((q,h)=>q+(h[k]||0),0),swe=sum(x,'swe'),snow=sum(x,'snow');
+    const n3=Math.max(1,Math.round(sn.length/3)),rr=arr=>{const w=sum(arr,'swe');return w>0?sum(arr,'snow')*25.4/w:null;},wm=k=>{const v=sn.filter(h=>h[k]!=null);const w=sum(v,'swe');return w>0?v.reduce((q,h)=>q+h[k]*h.swe,0)/w:null;};
+    return{h:x,from:x[0].t-H,to:x[x.length-1].t,swe,snow,ok:sn.every(h=>h.ratio!=null),ratio:rr(x),r0:rr(sn.slice(0,n3)),r1:rr(sn.slice(-n3)),mph:wm('mph'),ts:wm('ts')};
+  }).filter(e=>e.swe*10/25.4>=1&&e.ok).slice(0,3);
+}
 const frTag=v=>v<0.5?'blocked':v<1?'partly blocked':v<2?'over ridge':'fast flow';
 
 function agg(R,a,b){ // window (a,b] in unix seconds
@@ -210,7 +235,7 @@ function agg(R,a,b){ // window (a,b] in unix seconds
       for(let j=hi+1,gap=0;j<rows.length&&gap<6;j++){if(sn(j)){hi=j;gap=0;}else gap++;}
       start=t[rows[lo].i]-H;end=t[rows[hi].i];for(let j=lo;j<=hi;j++)if(sn(j))snowHrs++;}
   }
-  return{qpf:qpf/25.4,s10:swe*10/25.4,sK:kOK?sK/25.4:null,snowLiq:swe/25.4,rain:rain/25.4,frz:frz/25.4,T,wind,rh,
+  return{qpf:qpf/25.4,s10:swe*10/25.4,sK:kOK?sK/25.4:null,ratio:kOK&&swe>=0.25?sK/swe:null,snowLiq:swe/25.4,rain:rain/25.4,frz:frz/25.4,T,wind,rh,
     fl:flm==null?null:flm*3.2808,fr:Um!=null&&Um>0&&ffw?ff/ffw:null,east:Um!=null&&Um<=0,start,end,snowHrs,peak,peakT};
 }
 function ensAgg(E,a,b){
@@ -259,7 +284,7 @@ async function load(){
 /* ---------- rendering ---------- */
 const windows=()=>{const n=D.now;return{'12':[n,n+12*H,'next 12 hours'],'24':[n,n+24*H,'next 24 hours'],'48':[n,n+48*H,'next 48 hours'],tot:[n,n+S.horizon*24*H,`next ${S.horizon} days`]};};
 const COLS=[
-  {k:'s10',h:'10:1',u:'snow in',d:1,th:1},{k:'sK',h:'Kuchera',u:'snow in',d:1,th:1},{k:'qpf',h:'QPF',u:'in',d:2,th:.1},
+  {k:'s10',h:'10:1',u:'snow in',d:1,th:1},{k:'sK',h:'Kuchera',u:'snow in',d:1,th:1},{k:'qpf',h:'QPF',u:'in',d:2,th:.1},{k:'ratio',h:'Avg ratio',u:'Kuchera',d:0,th:2,sfx:':1'},
   {k:'mix',h:'Snow/rain/ice',u:'% of QPF'},
   {k:'t0',h:'1,600 ft',u:'temp °F',d:0,th:2,inv:1},{k:'t1',h:'2,500 ft',u:'temp °F',d:0,th:2,inv:1},{k:'t2',h:'3,900 ft',u:'temp °F',d:0,th:2,inv:1},
   {k:'fl',h:'Frz level',u:'ft',d:0,th:500,inv:1},{k:'wind',h:'850 mb wind',u:'from · mph'},
@@ -278,7 +303,7 @@ function cell(c,x,prev,delta){
   let st='',d='';
   if(delta){const pv=val(prev,c.k);if(pv!=null){const dv=v-pv,al=Math.min(1,Math.abs(dv)/(3*c.th))*.4,up=(dv>0)!==!!c.inv;
     if(Math.abs(dv)>=c.th/4)st=` style="background:rgba(var(--${up?'up':'dn'}),${al.toFixed(2)})"`;d=`<span class="dl">${dTxt(dv,c.d)}</span>`;}}
-  const shown=c.k==='fl'?(Math.round(v/100)*100).toLocaleString():v.toFixed(c.d);
+  const shown=c.k==='fl'?(Math.round(v/100)*100).toLocaleString():v.toFixed(c.d)+(c.sfx||'');
   const ttl=isT(c.k)?` title="range ${x.T[+c.k[1]].mn.toFixed(0)} to ${x.T[+c.k[1]].mx.toFixed(0)} °F"`:'';
   return`<td${st}${ttl}><b>${shown}</b>${c.k==='fr'?` <span class="tag">${frTag(v)}</span>`:''}${d}</td>`;
 }
@@ -325,10 +350,44 @@ function trends(W){
   const t0=AT[0],t1=AT[1];
   if(t0&&t1&&t0.start!=null&&t1.start!=null){const sh=Math.round((t0.start-t1.start)/H);if(Math.abs(sh)>=3&&Math.abs(sh)<=24)out.push({p:3+Math.abs(sh)/12,t:`The main snow now starts ${Math.abs(sh)} hours ${sh>0?'later':'earlier'} than in the prior run, at ${fFull.format(t0.start*1e3)} ET.`});
     else if(Math.abs(sh)>24)out.push({p:4.5,t:`The newest run moves the heaviest snow to ${fDay.format(t0.peakT*1e3)} from ${fDay.format(t1.peakT*1e3)} in the prior run.`});}
+  const rb=D.gfs.find(R=>R.hasP),se=rb?storms(hourly(rb,wt[0],wt[1]))[0]:null;
+  if(se){const big=Math.abs(se.r1-se.r0)>=3;out.push({p:big?4.4:3.6,t:big?`Snow from ${fDay.format(se.from*1e3)} starts ${rcls(se.r0)[1]} near ${se.r0.toFixed(0)}:1 and finishes ${rcls(se.r1)[1]} near ${se.r1.toFixed(0)}:1.`:`Snow from ${fDay.format(se.from*1e3)} runs ${rcls(se.ratio)[1]}, averaging ${se.ratio.toFixed(0)}:1.`});}
   out.sort((x,y)=>y.p-x.p);
   const top=out.slice(0,3);if(!top.length)top.push({t:`Nothing notable: runs are steady and no meaningful snow shows in the next ${S.horizon} days.`});
   const ul=document.createElement('ul');top.forEach(x=>{const li=document.createElement('li');li.textContent=x.t;ul.appendChild(li);});
   $('trends').replaceChildren(Object.assign(document.createElement('h2'),{textContent:'Trends to call out'}),ul);
+}
+function ratioCard(w){
+  const a=w[0],b=w[1],bi=D.gfs.findIndex(R=>R.hasP),el=$('ratio'),head=`<h2>Snow ratio by hour <small>${w[2]}${bi>=0?' · GFS '+runLabel(D.gfs[bi].run):''}</small></h2>`;
+  if(bi<0){el.innerHTML=head+'<p class="na">Upper-air data is not available yet.</p>';return;}
+  const R=D.gfs[bi],ev=storms(hourly(R,a,b)),prev=D.gfs.slice(bi+1).find(x=>x.hasP);
+  if(!ev.length){el.innerHTML=head+`<p class="na">No snow event of an inch or more in the ${w[2]}.</p>`;return;}
+  const key=`<p class="rkey">${RCLS.map(c=>`<span><i class="${c[2]}"></i>${c[1][0].toUpperCase()+c[1].slice(1)} <small>${c[3]}</small></span>`).join('')}</p>`;
+  el.innerHTML=head+key+ev.map((e,n)=>{
+    const c=rcls(e.ratio),sh=Math.abs(e.r1-e.r0)>=3?`It starts ${rcls(e.r0)[1]} near ${e.r0.toFixed(0)}:1 and finishes ${rcls(e.r1)[1]} near ${e.r1.toFixed(0)}:1.`:`The ratio holds near ${e.ratio.toFixed(0)}:1 throughout.`;
+    let pr='';if(prev){const ph=hourly(prev,e.from,e.to),ps=ph.reduce((q,h)=>q+h.swe,0),pk=ph.reduce((q,h)=>q+(h.snow||0),0);if(ps>0.5&&ph.every(h=>h.swe<0.1||h.ratio!=null))pr=` The prior run had ${(pk*25.4/ps).toFixed(0)}:1 and ${pk.toFixed(1)} in for the same hours.`;}
+    const wind=e.mph!=null&&e.mph>=35?` Wind near ${e.mph.toFixed(0)} mph at summit height will pack it denser than the ratio suggests.`:'';
+    // chart: one bar per hour, height = snowfall, colour = ratio class
+    const hs=e.h,N=hs.length,mx=Math.max(0.2,...hs.map(h=>h.snow||0)),step=[0.1,0.2,0.25,0.5,1,2].find(q=>mx/q<=4)||5,ymax=Math.ceil(mx/step-1e-9)*step;
+    const Wd=900,Ht=210,l=46,r=12,tp=10,bt=30,bw=(Wd-l-r)/N,y=v=>Ht-bt-v/ymax*(Ht-tp-bt),every=N>60?12:N>30?6:3;
+    let g='';for(let v=0;v<=ymax+1e-9;v+=step)g+=`<line class="grid" x1="${l}" x2="${Wd-r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${l-6}" y="${(y(v)+4).toFixed(1)}" text-anchor="end">${+v.toFixed(2)}</text>`;
+    let bars='';hs.forEach((h,j)=>{const x=l+j*bw;if(lhour((h.t-H)*1e3)%every===0)g+=`<text class="ax" x="${x.toFixed(1)}" y="${Ht-bt+16}">${fHr.format((h.t-H)*1e3)}</text>`;
+      if(h.snow>0.004){const hh=Math.max(2,Ht-bt-y(h.snow));bars+=`<rect class="${rcls(h.ratio)[2]}" x="${(x+1).toFixed(1)}" y="${(Ht-bt-hh).toFixed(1)}" width="${Math.max(1,bw-2).toFixed(1)}" height="${hh.toFixed(1)}" rx="${Math.min(3,bw/3).toFixed(1)}"/>`;}});
+    // 3-hour blocks for the table view
+    let rows='';for(let j=0;j<N;j+=3){const blk=hs.slice(j,j+3),sw=blk.reduce((q,h)=>q+h.swe,0),sn=blk.reduce((q,h)=>q+(h.snow||0),0);if(sw<0.1)continue;const rt=sn*25.4/sw,ts=blk.map(h=>h.ts).filter(v=>v!=null),ws=blk.map(h=>h.mph).filter(v=>v!=null),av=v=>v.length?(v.reduce((p,q)=>p+q,0)/v.length).toFixed(0):'—';
+      rows+=`<tr><th>${fFull.format((blk[0].t-H)*1e3)}</th><td><b>${sn.toFixed(1)}</b></td><td><b>${rt.toFixed(0)}:1</b></td><td><i class="${rcls(rt)[2]} sw"></i>${rcls(rt)[1]}</td><td>${av(ts)}</td><td>${av(ws)}</td></tr>`;}
+    return `<div class="storm"><h3>${fFull.format(e.from*1e3)} to ${fFull.format(e.to*1e3)} ET</h3>
+    <p class="es"><b>${e.snow.toFixed(1)} in at an average ${e.ratio.toFixed(0)}:1, ${c[1]}.</b> ${sh}${pr}${wind}</p>
+    <div class="chart" data-storm="${n}"><svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="Hourly snowfall coloured by snow ratio"><g>${g}</g>${bars}<rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div></div>
+    <details><summary>Show by 3-hour block</summary><div class="scroll"><table><thead><tr><th>3 hours from</th><th>Snow<small>in</small></th><th>Ratio</th><th>Feel</th><th>Summit<small>°F</small></th><th>850 mb wind<small>mph</small></th></tr></thead><tbody>${rows}</tbody></table></div></details></div>`;
+  }).join('')+'<p class="hint">Bar height is inches of snow in that hour and colour is the snow ratio. Higher ratios mean lighter, drier snow.</p>';
+  el.querySelectorAll('.chart').forEach(ch=>{
+    const e=ev[+ch.dataset.storm],hit=ch.querySelector('.hit'),tip=ch.querySelector('.tip'),svg=ch.querySelector('svg'),Wd=900,l=46,r=12;
+    const mv=x=>{const bx=svg.getBoundingClientRect(),j=Math.floor(((x.clientX-bx.left)/bx.width*Wd-l)/((Wd-l-r)/e.h.length)),h=e.h[j];if(!h)return;
+      tip.hidden=false;tip.innerHTML=`<b>${fFull.format((h.t-H)*1e3)} ET</b><div>${h.snow>0.004?`<b>${h.snow.toFixed(2)} in</b> at <b>${h.ratio.toFixed(0)}:1</b>, ${rcls(h.ratio)[1]}`:'No snow this hour'}</div><div>Summit ${h.ts==null?'n/a':h.ts.toFixed(0)+' °F'} · wind ${h.mph==null?'n/a':h.mph.toFixed(0)+' mph'}</div>`;
+      tip.style.left=Math.min(bx.width-190,Math.max(0,x.clientX-bx.left+12))+'px';tip.style.top='4px';};
+    hit.addEventListener('pointermove',mv);hit.addEventListener('pointerdown',mv);hit.addEventListener('pointerleave',()=>{tip.hidden=true;});
+  });
 }
 function tiles(W){
   $('tiles').innerHTML=Object.keys(W).map(k=>{
@@ -391,7 +450,7 @@ function render(){
   const W=windows(),w=W[S.win],A=D.gfs.map(R=>agg(R,w[0],w[1]));
   $('status').textContent=`Updated ${fFull.format(D.loaded)} ET · latest GFS run ${runLabel(D.gfs[0].run)} · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET`;
   $('winT').textContent=w[2];$('cumT').textContent=W.tot[2];$('timT').textContent=W.tot[2];$('othT').textContent=w[2];
-  trends(W);tiles(W);oroCard();table(A);cumChart(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);timing(W.tot);
+  trends(W);tiles(W);oroCard();table(A);cumChart(W.tot);ratioCard(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);timing(W.tot);
   document.querySelectorAll('.seg [data-win]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.win===S.win));
   document.querySelectorAll('[data-cum]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cum===S.cum));
 }
@@ -416,6 +475,7 @@ $('app').innerHTML=`
   <div class="ctl"><div class="seg" role="group" aria-label="Measure"><button data-cum="s10">Snow 10:1</button><button data-cum="sK">Snow Kuchera</button><button data-cum="qpf">QPF</button></div></div>
   <div id="cum" class="chart"></div>
   <p class="hint">One line per GFS run, in inches accumulated from now. The thick line is the newest run and lines fade with age. Lines that sit close together mean the runs agree. Kuchera needs upper-air data, so the newest run can be missing from that view for a few hours.</p></section>
+<section id="ratio" class="card"></section>
 <section class="card"><h2>Ensemble spread <small id="ensT"></small></h2><div id="ens" class="ensg"></div>
   <p class="hint">Each thin tick is one ensemble member, the box is the middle half, the heavy tick is the median, and the triangle is the latest GFS run. A run-to-run change smaller than the box is mostly noise.</p></section>
 <section class="card"><h2>Other models <small id="othT"></small></h2><div class="scroll"><table id="others"></table></div>
@@ -424,11 +484,12 @@ $('app').innerHTML=`
   <p class="hint">The main event is the stretch of snow around the heaviest 3 hours, with breaks under 6 hours bridged. Times are Eastern. Beyond 5 days the GFS reports in 3-hour steps, so timing is coarser.</p></section>
 <section class="card notes"><h2>How the numbers are worked out</h2><ul>
   <li><b>Periods</b> start at the current hour and are identical for every run, so differences between rows are forecast changes, not different time spans.</li>
-  <li><b>Snow 10:1</b> is the frozen part of the precipitation times ten. <b>Kuchera</b> varies the ratio with the warmest temperature between the ground and 500 mb, so it runs higher in cold storms and lower in warm ones.</li>
+  <li><b>Snow 10:1</b> is the frozen part of the precipitation times ten. <b>Kuchera</b> varies the ratio with the warmest temperature between the ground and 500 mb, so it runs higher in cold storms and lower in warm ones. <b>Avg ratio</b> is the Kuchera snow divided by its liquid, and shows a dash when no snow falls.</li>
   <li><b>Snow / rain / ice</b> is the share of QPF falling as snow, rain and freezing rain. Sleet is not reported separately and is counted with snow.</li>
   <li><b>Temperatures</b> are the period average, interpolated between the model's surface, 925 mb and 850 mb levels. Hover a value for its range.</li>
   <li><b>Wind, humidity, freezing level and Froude</b> are averaged over the hours when precipitation falls, or over the whole period when it is dry. The upslope tag marks 850 mb wind from 270° to 340°.</li>
   <li><b>Froude number</b> is a rough estimate from the surface, 925 mb and 850 mb data, using a 900 m ridge and flow from 295°. Under 1, low-level air is blocked and snow favors the western slopes; near or above 1, it crosses the ridge and favors the summit and east side. It reads “not westerly” when the low-level wind has no west-to-east component.</li>
+  <li><b>Snow ratio by hour</b> uses the Kuchera ratio for each hour of the newest run with upper-air data. It is driven by the warmest temperature in the column, so it does not capture crystal type, and strong wind packs snow denser than the ratio shows.</li>
   <li><b>Orographic lift alert</b> scores each of the next 48 hours on four 850 mb ingredients: wind direction (best from the northwest), wind speed, humidity and the Froude number. The level rates the best 6-hour stretch from 0 to 5. It is a rule-of-thumb index, not a calibrated probability, and it measures lift, not snowfall.</li>
   <li><b>Expect low totals.</b> The GFS grid point here sits near 1,300 ft and cannot resolve Jay's upslope snow. Read the changes between runs more than the amounts.</li>
   <li>The newest run's upper-air data can arrive a few hours after its precipitation; until then those columns show a dash.</li></ul></section>
