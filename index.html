@@ -69,6 +69,8 @@ footer{font-size:12.5px;margin-top:8px}footer a{color:inherit}
 .rkey{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin:6px 0 10px}.rkey i,.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}.rkey small{color:var(--ink2)}
 .storm{margin:0 0 16px}.storm h3{margin:10px 0 2px}.storm .es{margin:2px 0 8px;font-size:13.5px}
 details{margin-top:6px;font-size:13.5px}summary{cursor:pointer;color:var(--ink2);padding:4px 0}
+.nbml{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
+#nbmLine{margin:8px 0 0;font-size:13.5px}
 </style>
 </head>
 <body>
@@ -198,6 +200,14 @@ function storms(hs){ // stretches of snow, bridging breaks under 6 hours, at lea
     return{h:x,from:x[0].t-H,to:x[x.length-1].t,swe,snow,ok:sn.every(h=>h.ratio!=null),ratio:rr(x),r0:rr(sn.slice(0,n3)),r1:rr(sn.slice(-n3)),mph:wm('mph'),ts:wm('ts')};
   }).filter(e=>e.swe*10/25.4>=1&&e.ok).slice(0,3);
 }
+// ----- NBM (National Blend of Models): its own snowfall, so snow / liquid gives a second ratio -----
+function nbmAgg(a,b){
+  const N=D.nbm;if(!N||!N.t.length||N.t[N.t.length-1]<b||N.t[0]>a)return null;let q=0,sn=0,ql=0,sl=0;
+  for(let i=0;i<N.t.length;i++){const t=N.t[i];if(t<=a)continue;if(t>b)break;const p=N.p[i],s=N.s[i];if(p==null||s==null)return null;
+    q+=p;sn+=s;if(N.t2[i]!=null&&N.t2[i]<=0&&p>=0.05){ql+=p;sl+=s;}} // ratio only from hours at or below freezing, so rain does not dilute it
+  const r=ql>=0.5?sl*10/ql:null;
+  return{qpf:q/25.4,snow:sn/2.54,ratio:r!=null&&r>=3&&r<=40?r:null};
+}
 const frTag=v=>v<0.5?'blocked':v<1?'partly blocked':v<2?'over ridge':'fast flow';
 
 function agg(R,a,b){ // window (a,b] in unix seconds
@@ -271,11 +281,12 @@ async function load(){
     const pr=await pool(runs,x=>getRun('gfs025',x.r,V_PRS,384).catch(()=>null));
     const gfs=runs.map((x,i)=>build('GFS',x.r,x.s,pr[i]));
     const c12=cands.filter(r=>new Date(r).getUTCHours()%12===0).slice(0,3),c6=cands.slice(0,4);
-    const [ec,hr,gefs,eens]=await Promise.all([
+    const [ec,hr,gefs,eens,nbm]=await Promise.all([
       firstRun(c12,async r=>{const s=await getRun('ecmwf_ifs',r,V_SFC,360);const p=await getRun('ecmwf_ifs025',r,V_PRS,360).catch(()=>null);const R=build('ECMWF IFS',r,s,p);return R.got>=230?R:null;}),
       firstRun(c6,async r=>{const s=await getRun('ncep_hrrr_conus',r,V_SFC+','+V_PRS,49);return build('HRRR 3 km',r,s,s);}),
-      getEns('gfs_seamless').catch(()=>null),getEns('ecmwf_ifs025').catch(()=>null)]);
-    D={now,gfs,others:[ec,hr].filter(Boolean),gefs,eens,loaded:Date.now()};
+      getEns('gfs_seamless').catch(()=>null),getEns('ecmwf_ifs025').catch(()=>null),
+      firstRun(c6,async r=>{const x=await getRun('ncep_nbm_conus',r,'precipitation,snowfall,temperature_2m',264);return{run:r,elev:x.elev,t:x.h.time,p:x.h.precipitation.map((v,i)=>v==null&&i===0?0:v),s:x.h.snowfall.map((v,i)=>v==null&&i===0?0:v),t2:x.h.temperature_2m};})]);
+    D={now,gfs,others:[ec,hr].filter(Boolean),gefs,eens,nbm,loaded:Date.now()};
     render();
   }catch(e){$('status').textContent='Could not load data: '+e.message;}
   document.body.classList.remove('busy');
@@ -352,20 +363,23 @@ function trends(W){
     else if(Math.abs(sh)>24)out.push({p:4.5,t:`The newest run moves the heaviest snow to ${fDay.format(t0.peakT*1e3)} from ${fDay.format(t1.peakT*1e3)} in the prior run.`});}
   const rb=D.gfs.find(R=>R.hasP),se=rb?storms(hourly(rb,wt[0],wt[1]))[0]:null;
   if(se){const big=Math.abs(se.r1-se.r0)>=3;out.push({p:big?4.4:3.6,t:big?`Snow from ${fDay.format(se.from*1e3)} starts ${rcls(se.r0)[1]} near ${se.r0.toFixed(0)}:1 and finishes ${rcls(se.r1)[1]} near ${se.r1.toFixed(0)}:1.`:`Snow from ${fDay.format(se.from*1e3)} runs ${rcls(se.ratio)[1]}, averaging ${se.ratio.toFixed(0)}:1.`});}
+  const sn=se&&nbmAgg(se.from,se.to);
+  if(sn&&sn.ratio&&Math.abs(sn.ratio-se.ratio)>=4)out.push({p:4.1,t:`NBM puts the snow from ${fDay.format(se.from*1e3)} at ${sn.ratio.toFixed(0)}:1 against Kuchera's ${se.ratio.toFixed(0)}:1.`});
   out.sort((x,y)=>y.p-x.p);
   const top=out.slice(0,3);if(!top.length)top.push({t:`Nothing notable: runs are steady and no meaningful snow shows in the next ${S.horizon} days.`});
   const ul=document.createElement('ul');top.forEach(x=>{const li=document.createElement('li');li.textContent=x.t;ul.appendChild(li);});
   $('trends').replaceChildren(Object.assign(document.createElement('h2'),{textContent:'Trends to call out'}),ul);
 }
 function ratioCard(w){
-  const a=w[0],b=w[1],bi=D.gfs.findIndex(R=>R.hasP),el=$('ratio'),head=`<h2>Snow ratio by hour <small>${w[2]}${bi>=0?' · GFS '+runLabel(D.gfs[bi].run):''}</small></h2>`;
+  const a=w[0],b=w[1],bi=D.gfs.findIndex(R=>R.hasP),el=$('ratio'),head=`<h2>Snow ratio by hour <small>${w[2]}${bi>=0?' · GFS '+runLabel(D.gfs[bi].run):''}${D.nbm?' · NBM '+runLabel(D.nbm.run):''}</small></h2>`;
   if(bi<0){el.innerHTML=head+'<p class="na">Upper-air data is not available yet.</p>';return;}
   const R=D.gfs[bi],ev=storms(hourly(R,a,b)),prev=D.gfs.slice(bi+1).find(x=>x.hasP);
   if(!ev.length){el.innerHTML=head+`<p class="na">No snow event of an inch or more in the ${w[2]}.</p>`;return;}
   const key=`<p class="rkey">${RCLS.map(c=>`<span><i class="${c[2]}"></i>${c[1][0].toUpperCase()+c[1].slice(1)} <small>${c[3]}</small></span>`).join('')}</p>`;
   el.innerHTML=head+key+ev.map((e,n)=>{
     const c=rcls(e.ratio),sh=Math.abs(e.r1-e.r0)>=3?`It starts ${rcls(e.r0)[1]} near ${e.r0.toFixed(0)}:1 and finishes ${rcls(e.r1)[1]} near ${e.r1.toFixed(0)}:1.`:`The ratio holds near ${e.ratio.toFixed(0)}:1 throughout.`;
-    let pr='';if(prev){const ph=hourly(prev,e.from,e.to),ps=ph.reduce((q,h)=>q+h.swe,0),pk=ph.reduce((q,h)=>q+(h.snow||0),0);if(ps>0.5&&ph.every(h=>h.swe<0.1||h.ratio!=null))pr=` The prior run had ${(pk*25.4/ps).toFixed(0)}:1 and ${pk.toFixed(1)} in for the same hours.`;}
+    let pr='';if(prev){const ph=hourly(prev,e.from,e.to),ps=ph.reduce((q,h)=>q+h.swe,0),pk=ph.reduce((q,h)=>q+(h.snow||0),0);if(ps>0.5&&ph.every(h=>h.swe<0.1||h.ratio!=null))pr=` The prior GFS run had ${(pk*25.4/ps).toFixed(0)}:1 and ${pk.toFixed(1)} in for the same hours.`;}
+    const nb=nbmAgg(e.from,e.to),nbt=nb?` NBM has ${nb.snow.toFixed(1)} in${nb.ratio?` at ${nb.ratio.toFixed(0)}:1`:''} for the same hours.`:'';
     const wind=e.mph!=null&&e.mph>=35?` Wind near ${e.mph.toFixed(0)} mph at summit height will pack it denser than the ratio suggests.`:'';
     // chart: one bar per hour, height = snowfall, colour = ratio class
     const hs=e.h,N=hs.length,mx=Math.max(0.2,...hs.map(h=>h.snow||0)),step=[0.1,0.2,0.25,0.5,1,2].find(q=>mx/q<=4)||5,ymax=Math.ceil(mx/step-1e-9)*step;
@@ -373,18 +387,19 @@ function ratioCard(w){
     let g='';for(let v=0;v<=ymax+1e-9;v+=step)g+=`<line class="grid" x1="${l}" x2="${Wd-r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${l-6}" y="${(y(v)+4).toFixed(1)}" text-anchor="end">${+v.toFixed(2)}</text>`;
     let bars='';hs.forEach((h,j)=>{const x=l+j*bw;if(lhour((h.t-H)*1e3)%every===0)g+=`<text class="ax" x="${x.toFixed(1)}" y="${Ht-bt+16}">${fHr.format((h.t-H)*1e3)}</text>`;
       if(h.snow>0.004){const hh=Math.max(2,Ht-bt-y(h.snow));bars+=`<rect class="${rcls(h.ratio)[2]}" x="${(x+1).toFixed(1)}" y="${(Ht-bt-hh).toFixed(1)}" width="${Math.max(1,bw-2).toFixed(1)}" height="${hh.toFixed(1)}" rx="${Math.min(3,bw/3).toFixed(1)}"/>`;}});
+    let nl='';if(nb){const pts=[];hs.forEach((h,j)=>{const x=nbmAgg(h.t-H,h.t);if(x)pts.push((l+(j+0.5)*bw).toFixed(1)+','+y(Math.min(ymax,x.snow)).toFixed(1));});if(pts.length>1)nl=`<polyline class="nbml" points="${pts.join(' ')}"/>`;}
     // 3-hour blocks for the table view
     let rows='';for(let j=0;j<N;j+=3){const blk=hs.slice(j,j+3),sw=blk.reduce((q,h)=>q+h.swe,0),sn=blk.reduce((q,h)=>q+(h.snow||0),0);if(sw<0.1)continue;const rt=sn*25.4/sw,ts=blk.map(h=>h.ts).filter(v=>v!=null),ws=blk.map(h=>h.mph).filter(v=>v!=null),av=v=>v.length?(v.reduce((p,q)=>p+q,0)/v.length).toFixed(0):'—';
-      rows+=`<tr><th>${fFull.format((blk[0].t-H)*1e3)}</th><td><b>${sn.toFixed(1)}</b></td><td><b>${rt.toFixed(0)}:1</b></td><td><i class="${rcls(rt)[2]} sw"></i>${rcls(rt)[1]}</td><td>${av(ts)}</td><td>${av(ws)}</td></tr>`;}
+      rows+=`<tr><th>${fFull.format((blk[0].t-H)*1e3)}</th><td><b>${sn.toFixed(1)}</b></td><td><b>${rt.toFixed(0)}:1</b></td><td><i class="${rcls(rt)[2]} sw"></i>${rcls(rt)[1]}</td><td>${(()=>{const x=nbmAgg(blk[0].t-H,blk[blk.length-1].t);return x?`${x.snow.toFixed(1)} in${x.ratio?' · '+x.ratio.toFixed(0)+':1':''}`:'—';})()}</td><td>${av(ts)}</td><td>${av(ws)}</td></tr>`;}
     return `<div class="storm"><h3>${fFull.format(e.from*1e3)} to ${fFull.format(e.to*1e3)} ET</h3>
-    <p class="es"><b>${e.snow.toFixed(1)} in at an average ${e.ratio.toFixed(0)}:1, ${c[1]}.</b> ${sh}${pr}${wind}</p>
-    <div class="chart" data-storm="${n}"><svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="Hourly snowfall coloured by snow ratio"><g>${g}</g>${bars}<rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div></div>
-    <details><summary>Show by 3-hour block</summary><div class="scroll"><table><thead><tr><th>3 hours from</th><th>Snow<small>in</small></th><th>Ratio</th><th>Feel</th><th>Summit<small>°F</small></th><th>850 mb wind<small>mph</small></th></tr></thead><tbody>${rows}</tbody></table></div></details></div>`;
-  }).join('')+'<p class="hint">Bar height is inches of snow in that hour and colour is the snow ratio. Higher ratios mean lighter, drier snow.</p>';
+    <p class="es"><b>${e.snow.toFixed(1)} in at an average ${e.ratio.toFixed(0)}:1, ${c[1]}.</b> ${sh}${nbt}${pr}${wind}</p>
+    <div class="chart" data-storm="${n}"><svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="Hourly snowfall coloured by snow ratio"><g>${g}</g>${bars}${nl}<rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div></div>
+    <details><summary>Show by 3-hour block</summary><div class="scroll"><table><thead><tr><th>3 hours from</th><th>Snow<small>in</small></th><th>Ratio<small>Kuchera</small></th><th>Feel</th><th>NBM<small>snow · ratio</small></th><th>Summit<small>°F</small></th><th>850 mb wind<small>mph</small></th></tr></thead><tbody>${rows}</tbody></table></div></details></div>`;
+  }).join('')+'<p class="hint">Bar height is inches of snow in that hour (GFS, Kuchera) and colour is the Kuchera ratio. The black line is the NBM hourly snowfall for comparison. Higher ratios mean lighter, drier snow.</p>';
   el.querySelectorAll('.chart').forEach(ch=>{
     const e=ev[+ch.dataset.storm],hit=ch.querySelector('.hit'),tip=ch.querySelector('.tip'),svg=ch.querySelector('svg'),Wd=900,l=46,r=12;
     const mv=x=>{const bx=svg.getBoundingClientRect(),j=Math.floor(((x.clientX-bx.left)/bx.width*Wd-l)/((Wd-l-r)/e.h.length)),h=e.h[j];if(!h)return;
-      tip.hidden=false;tip.innerHTML=`<b>${fFull.format((h.t-H)*1e3)} ET</b><div>${h.snow>0.004?`<b>${h.snow.toFixed(2)} in</b> at <b>${h.ratio.toFixed(0)}:1</b>, ${rcls(h.ratio)[1]}`:'No snow this hour'}</div><div>Summit ${h.ts==null?'n/a':h.ts.toFixed(0)+' °F'} · wind ${h.mph==null?'n/a':h.mph.toFixed(0)+' mph'}</div>`;
+      tip.hidden=false;tip.innerHTML=`<b>${fFull.format((h.t-H)*1e3)} ET</b><div>${h.snow>0.004?`<b>${h.snow.toFixed(2)} in</b> at <b>${h.ratio.toFixed(0)}:1</b>, ${rcls(h.ratio)[1]}`:'No snow this hour'}</div>${(()=>{const x=nbmAgg(h.t-H,h.t);return x?`<div>NBM ${x.snow.toFixed(2)} in${x.ratio?' at '+x.ratio.toFixed(0)+':1':''}</div>`:'';})()}<div>Summit ${h.ts==null?'n/a':h.ts.toFixed(0)+' °F'} · wind ${h.mph==null?'n/a':h.mph.toFixed(0)+' mph'}</div>`;
       tip.style.left=Math.min(bx.width-190,Math.max(0,x.clientX-bx.left+12))+'px';tip.style.top='4px';};
     hit.addEventListener('pointermove',mv);hit.addEventListener('pointerdown',mv);hit.addEventListener('pointerleave',()=>{tip.hidden=true;});
   });
@@ -437,6 +452,9 @@ function ens(a,b,det,wl){
 function others(a,b){
   $('others').innerHTML=headRow('Model · run')+'<tbody>'+[D.gfs[0],...D.others].map(R=>`<tr><th>${R.label}<small>${runLabel(R.run)} · grid elev ${(Math.round(R.elev*3.2808/10)*10).toLocaleString()} ft</small></th>${COLS.map(c=>cell(c,agg(R,a,b),null,false)).join('')}</tr>`).join('')+'</tbody>';
 }
+function nbmLine(a,b){
+  const x=nbmAgg(a,b);$('nbmLine').innerHTML=!D.nbm?'':x?`<b>NBM ${runLabel(D.nbm.run)}:</b> ${x.snow.toFixed(1)} in of snow from ${x.qpf.toFixed(2)} in of QPF${x.ratio?`, at about <b>${x.ratio.toFixed(0)}:1</b>`:''}.`:`<b>NBM ${runLabel(D.nbm.run)}:</b> not available for this period.`;
+}
 function timing(w){
   const A=D.gfs.map(R=>agg(R,w[0],w[1]));
   $('timing').innerHTML='<thead><tr><th>GFS run</th><th>Main event starts</th><th>Main event ends</th><th>Hours of snow</th><th>Peak 3-hour snow<small>10:1, in</small></th><th>Peak 3 hours end</th></tr></thead><tbody>'+D.gfs.map((R,i)=>{
@@ -450,7 +468,7 @@ function render(){
   const W=windows(),w=W[S.win],A=D.gfs.map(R=>agg(R,w[0],w[1]));
   $('status').textContent=`Updated ${fFull.format(D.loaded)} ET · latest GFS run ${runLabel(D.gfs[0].run)} · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET`;
   $('winT').textContent=w[2];$('cumT').textContent=W.tot[2];$('timT').textContent=W.tot[2];$('othT').textContent=w[2];
-  trends(W);tiles(W);oroCard();table(A);cumChart(W.tot);ratioCard(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);timing(W.tot);
+  trends(W);tiles(W);oroCard();table(A);cumChart(W.tot);ratioCard(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
   document.querySelectorAll('.seg [data-win]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.win===S.win));
   document.querySelectorAll('[data-cum]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cum===S.cum));
 }
@@ -479,6 +497,7 @@ $('app').innerHTML=`
 <section class="card"><h2>Ensemble spread <small id="ensT"></small></h2><div id="ens" class="ensg"></div>
   <p class="hint">Each thin tick is one ensemble member, the box is the middle half, the heavy tick is the median, and the triangle is the latest GFS run. A run-to-run change smaller than the box is mostly noise.</p></section>
 <section class="card"><h2>Other models <small id="othT"></small></h2><div class="scroll"><table id="others"></table></div>
+  <p id="nbmLine" class="es"></p>
   <p class="hint">Latest run of each. HRRR only reaches 48 hours. ECMWF uses its latest 00Z or 12Z run.</p></section>
 <section class="card"><h2>Storm timing <small id="timT"></small></h2><div class="scroll"><table id="timing"></table></div>
   <p class="hint">The main event is the stretch of snow around the heaviest 3 hours, with breaks under 6 hours bridged. Times are Eastern. Beyond 5 days the GFS reports in 3-hour steps, so timing is coarser.</p></section>
@@ -490,6 +509,7 @@ $('app').innerHTML=`
   <li><b>Wind, humidity, freezing level and Froude</b> are averaged over the hours when precipitation falls, or over the whole period when it is dry. The upslope tag marks 850 mb wind from 270° to 340°.</li>
   <li><b>Froude number</b> is a rough estimate from the surface, 925 mb and 850 mb data, using a 900 m ridge and flow from 295°. Under 1, low-level air is blocked and snow favors the western slopes; near or above 1, it crosses the ridge and favors the summit and east side. It reads “not westerly” when the low-level wind has no west-to-east component.</li>
   <li><b>Snow ratio by hour</b> uses the Kuchera ratio for each hour of the newest run with upper-air data. It is driven by the warmest temperature in the column, so it does not capture crystal type, and strong wind packs snow denser than the ratio shows.</li>
+  <li><b>NBM</b> is NOAA's National Blend of Models on a 2.5 km grid. It forecasts snowfall directly, so its ratio is its snow divided by its liquid, counted only in hours at or below freezing. Its hourly detail drops to 3-hour steps after 36 hours.</li>
   <li><b>Orographic lift alert</b> scores each of the next 48 hours on four 850 mb ingredients: wind direction (best from the northwest), wind speed, humidity and the Froude number. The level rates the best 6-hour stretch from 0 to 5. It is a rule-of-thumb index, not a calibrated probability, and it measures lift, not snowfall.</li>
   <li><b>Expect low totals.</b> The GFS grid point here sits near 1,300 ft and cannot resolve Jay's upslope snow. Read the changes between runs more than the amounts.</li>
   <li>The newest run's upper-air data can arrive a few hours after its precipitation; until then those columns show a dash.</li></ul></section>
