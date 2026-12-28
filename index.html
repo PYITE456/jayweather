@@ -573,11 +573,12 @@ const vtag=o=>o?`<span class="vt ${VT[o.s][2]}">${VT[o.s][0]} ${VT[o.s][1]}</spa
 function ixVals(d){ // current value and the average forecast for days 6 to 14
   const x=IX&&IX.idx&&IX.idx[d.k];if(!x||!x.obs||!x.obs.length)return{};
   const last=x.obs[x.obs.length-1],t0=Date.parse(last[0]),mjo=d.k==='mjo';
+  if(!(Date.now()-t0<10*864e5))return{}; // ignore stale data
   const cur=mjo?{phase:last[3],amp:last[4]}:last[1];let fc=null;
   if(x.fc&&x.fc.length){const w=x.fc.filter(r=>{const dd=(Date.parse(r[0])-t0)/864e5;return dd>=6&&dd<=14;});
     if(w.length)if(mjo){const a=w.reduce((q,r)=>q+r[1],0)/w.length,b=w.reduce((q,r)=>q+r[2],0)/w.length,ang=(Math.atan2(b,a)*180/Math.PI+360)%360;fc={amp:Math.hypot(a,b),phase:[5,6,7,8,1,2,3,4][Math.floor(ang/45)%8]};}
       else fc=w.reduce((q,r)=>q+r[1],0)/w.length;}
-  return{cur,fc,date:last[0],obs:x.obs,fcs:x.fc||[]};
+  return{cur,fc,date:last[0],obs:x.obs,fcs:x.fc||[],src:x.src};
 }
 function ixSpark(d,v){
   if(!v.obs||d.k==='mjo')return'';const o=v.obs.slice(-30),f=v.fcs.slice(0,16),all=o.concat(f).map(r=>r[1]),st=d.k==='strat';
@@ -599,7 +600,7 @@ function renderOut(){
   }
   $('out').innerHTML=`<section class="card notes"><h2>Conclusion</h2>${concl}</section>`+rows.map((r,i)=>{const d=r.d,v=r.v;
     return`<section class="card ix"><h2><span class="rk">${i+1}</span>${d.n} <small>${d.full} · matters ${d.when}</small></h2>
-    ${r.now?`<div class="ixv"><div><div class="tl">Now${v.date?' ('+v.date.slice(5)+')':''}</div><b>${r.now.t}</b> ${vtag(r.now)}</div>${r.nxt?`<div><div class="tl">Forecast, days 6 to 14</div><b>${r.nxt.t}</b> ${vtag(r.nxt)}</div>`:''}</div>${ixSpark(d,v)}`:'<p class="na">Live value not available.</p>'}
+    ${r.now?`<div class="ixv"><div><div class="tl">Now${v.date?' ('+v.date.slice(5)+')':''}</div><b>${r.now.t}</b> ${vtag(r.now)}</div>${r.nxt?`<div><div class="tl">Forecast, days 6 to 14</div><b>${r.nxt.t}</b> ${vtag(r.nxt)}</div>`:''}</div>${ixSpark(d,v)}${v.src?`<p class="ixk">Source: ${v.src}.</p>`:''}`:'<p class="na">Live value not available.</p>'}
     <dl><dt>What it is</dt><dd>${d.what}</dd><dt>How to read it</dt><dd>${d.scale}</dd><dt>Good for Jay</dt><dd><b>${d.good}.</b> ${d.why}</dd></dl></section>`;}).join('')
   +`<section class="card notes"><h2>Using these together</h2><ul><li>They are ranked by how much they matter for Jay, most important first.</li><li>Best setup: negative EPO with positive PNA, plus a slightly negative NAO. That brings cold air, northwest flow and repeated clippers and upslope events.</li><li>Worst setup: positive EPO with negative PNA. Storms track west of Vermont and Jay gets rain or ice with a brief upslope finish.</li><li>Index forecasts are fairly reliable to about 10 days and shaky by two weeks.</li></ul></section>`;
 }

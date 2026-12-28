@@ -204,19 +204,22 @@ def strat():
     return {'obs': o, 'fc': f, 'src': 'Zonal-mean wind at 10 hPa, 60N, from the GFS via Open-Meteo'}
 
 
-def mjo():
-    txt, err = None, None
+def phase_of(r1, r2):
+    ang = (math.degrees(math.atan2(r2, r1)) + 360) % 360
+    return [5, 6, 7, 8, 1, 2, 3, 4][int(ang // 45) % 8]
+
+
+def mjo_bom():
+    txt = None
     for url in ['http://www.bom.gov.au/climate/mjo/graphics/rmm.74toRealtime.txt', 'https://www.bom.gov.au/climate/mjo/graphics/rmm.74toRealtime.txt']:
         try:
             txt = get(url, tries=2).decode('utf-8', 'replace')
-            if 'RMM' in txt[:400]:
-                break
-            log('mjo unexpected content', txt[:200].replace('\n', ' '))
-            txt = None
+            break
         except Exception as e:  # noqa
-            err = e
+            log('bom failed', repr(e)[:120])
     if not txt:
-        raise RuntimeError('BoM RMM file not reachable: ' + repr(err)[:160])
+        return [], None
+    log('bom tail:', ' || '.join(x[:90] for x in txt.strip().splitlines()[-3:]))
     obs = []
     for line in txt.splitlines():
         p = line.split()
@@ -225,9 +228,53 @@ def mjo():
             if None in (r1, r2, ph, am) or abs(r1) > 50 or abs(r2) > 50 or am > 50:
                 continue
             obs.append([f'{int(p[0]):04d}-{int(p[1]):02d}-{int(p[2]):02d}', round(r1, 2), round(r2, 2), int(ph), round(am, 2)])
-    obs = obs[-45:]
-    log('mjo obs', len(obs), 'last', obs[-1] if obs else None)
-    return {'obs': obs, 'fc': [], 'src': 'Australian Bureau of Meteorology RMM index (observed only)'}
+    return obs[-45:], 'Australian Bureau of Meteorology RMM index (observed only)'
+
+
+def mjo_omi():
+    """NOAA PSL's OLR-based MJO index. Converted to the usual phase diagram with RMM1 = PC2 and RMM2 = -PC1."""
+    best = ([], None)
+    for name in ['romi.cpcolr.1x.txt', 'omi.1x.txt']:
+        try:
+            txt = get('https://psl.noaa.gov/mjo/mjoindex/' + name, timeout=240, tries=2).decode('utf-8', 'replace')
+        except Exception as e:  # noqa
+            log(name, 'failed', repr(e)[:120])
+            continue
+        lines = txt.strip().splitlines()
+        log(name, 'lines', len(lines), 'head:', lines[0][:90], '| tail:', lines[-1][:90])
+        obs = []
+        for line in lines:
+            p = line.split()
+            if len(p) < 6 or not (p[0].isdigit() and len(p[0]) == 4):
+                continue
+            pc1, pc2 = num(p[-3]), num(p[-2])
+            if pc1 is None or pc2 is None or abs(pc1) > 50 or abs(pc2) > 50:
+                continue
+            r1, r2 = pc2, -pc1
+            obs.append([f'{int(p[0]):04d}-{int(p[1]):02d}-{int(p[2]):02d}', round(r1, 2), round(r2, 2), phase_of(r1, r2), round(math.hypot(r1, r2), 2)])
+        if obs and (not best[0] or obs[-1][0] > best[0][-1][0]):
+            best = (obs[-45:], "NOAA PSL OLR-based MJO index, shown on the usual 8-phase diagram (observed only)")
+    return best
+
+
+def mjo():
+    fresh = (dt.datetime.utcnow() - dt.timedelta(days=10)).strftime('%Y-%m-%d')
+    cands = []
+    for fn in (mjo_bom, mjo_omi):
+        try:
+            obs, src = fn()
+            if obs:
+                log(fn.__name__, 'last', obs[-1])
+                cands.append((obs, src))
+                if obs[-1][0] >= fresh:
+                    break
+        except Exception as e:  # noqa
+            log(fn.__name__, 'error', repr(e)[:160])
+    cands = [c for c in cands if c[0][-1][0] >= fresh]
+    if not cands:
+        raise RuntimeError('no MJO source is current (newest data older than 10 days)')
+    obs, src = max(cands, key=lambda c: c[0][-1][0])
+    return {'obs': obs, 'fc': [], 'src': src}
 
 
 def main():
@@ -247,7 +294,7 @@ def main():
         except Exception as e:  # noqa
             out['errors'][key] = repr(e)[:300]
             log('ERROR', key, repr(e)[:300])
-            if key in old:  # keep yesterday's values rather than dropping the card
+            if key in old and key != 'mjo':  # keep yesterday's values rather than dropping the card
                 out['idx'][key] = old[key]
 
     run('ao', lambda: cpc('ao', 'z1000'))
