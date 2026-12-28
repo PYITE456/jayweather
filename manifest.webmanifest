@@ -1,6 +1,6 @@
 {
- "name": "Jay Weather MS",
- "short_name": "Jay Weather MS",
+ "name": "JayCast",
+ "short_name": "JayCast",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",

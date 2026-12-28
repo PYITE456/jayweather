@@ -1,4 +1,4 @@
-# Jay Peak Run Tracker
+# JayCast
 
 Run-to-run changes in the GFS snow forecast for Jay Peak, Vermont. Live at https://pyite456.github.io/jayweather/
 
