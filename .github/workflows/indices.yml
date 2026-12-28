@@ -1,0 +1,33 @@
+name: Update long-term outlook indices
+on:
+  schedule:
+    - cron: '23 15 * * *'
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['scripts/update_indices.py', '.github/workflows/indices.yml']
+permissions:
+  contents: write
+concurrency:
+  group: indices
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet numpy netCDF4
+      - run: python scripts/update_indices.py
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add indices.json indices_log.txt clim_z500.json 2>/dev/null || git add indices.json indices_log.txt
+          git diff --cached --quiet && exit 0
+          git commit -m "Update long-term outlook indices"
+          git pull --rebase origin main
+          git push
