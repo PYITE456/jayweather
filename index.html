@@ -483,7 +483,7 @@ function render(){
   if(!D)return;
   const W=windows(),noSt=S.win==='st'&&!W.st,w=W[S.win]||W['48'],A=D.gfs.map(R=>agg(R,w[0],w[1]));
   $('status').innerHTML=`Updated ${fFull.format(D.loaded)} ET · latest GFS run <b class="runb">${runLabel(D.gfs[0].run)}</b> · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET${noSt?` · no storm of an inch or more in the next ${S.horizon} days, so showing 48 hours`:''}`;
-  {const R0=D.gfs[0];$('runTop').innerHTML=`Latest GFS run: <b>${runLabel(R0.run)}</b> <span>${fHr.format(R0.run)} ET · ${Math.round((D.loaded-R0.run)/36e5)} hours old${R0.hasP?'':' · upper-air data still arriving'}</span>`;}
+  {const R0=D.gfs[0];$('runTop').innerHTML=`Latest GFS run: <b>${runLabel(R0.run)}</b> <span>${fHr.format(R0.run)} ET · ${Math.round((D.loaded-R0.run)/36e5)} hours old${R0.hasP?'':' · upper-air data still arriving'} · page updated ${fFull.format(D.loaded)} ET</span>`;}
   $('winT').textContent=w[2];$('cumT').textContent=W.tot[2];$('timT').textContent=W.tot[2];$('othT').textContent=w[2];
   trends(W);tiles(W);oroCard();table(A);cumChart(W.tot);ratioCard(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
   document.querySelectorAll('.seg [data-win]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.win===S.win));
