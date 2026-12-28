@@ -84,6 +84,7 @@ dl{margin:8px 0 0;font-size:14px}dt{font-weight:600;margin-top:8px}dd{margin:2px
 .o1,.o2,.o3,.o4,.o5{fill:var(--blue);background:var(--blue)}.o1{fill-opacity:.22;opacity:.22}.o2{fill-opacity:.4;opacity:.4}.o3{fill-opacity:.6;opacity:.6}.o4{fill-opacity:.8;opacity:.8}.o5{fill-opacity:1;opacity:1}
 svg .o1,svg .o2,svg .o3,svg .o4,svg .o5{opacity:1}
 .oc h3{font-size:14.5px;margin:12px 0 4px}.oc h3.sh{font-size:16px;margin-top:18px;padding-top:12px;border-top:1px solid var(--grid)}.oc p{font-size:14.5px;margin:6px 0}.oc ul{font-size:14.5px}.oc h3 .vt{font-size:12px;margin-left:4px;font-weight:600;text-transform:capitalize}
+.rb{fill:var(--blue)}.part{fill-opacity:.45}.tile.st{cursor:default}.fhs{font-size:13.5px;margin:10px 0}#fh h3{margin:16px 0 4px}#fh h3 small{font-weight:400;color:var(--ink2)}
 </style>
 </head>
 <body>
@@ -95,7 +96,7 @@ const LV=[1000,925,850,700,600,500],H=3600,FRZ=new Set([56,57,66,67]);
 const V_SFC='precipitation,snowfall,rain,showers,weather_code,temperature_2m';
 const V_PRS=LV.map(l=>`temperature_${l}hPa,geopotential_height_${l}hPa`).join(',')+',relative_humidity_850hPa,relative_humidity_700hPa,wind_speed_925hPa,wind_direction_925hPa,wind_speed_850hPa,wind_direction_850hPa,freezing_level_height';
 const LOC=`latitude=${CFG.lat}&longitude=${CFG.lon}&timeformat=unixtime`;
-const S={win:'24',horizon:7,nRuns:12,cum:'s10',view:'trk'};
+const S={win:'24',horizon:7,nRuns:12,cum:'s10',view:'trk',fh:30};
 try{Object.assign(S,JSON.parse(localStorage.getItem('jp2|prefs')||'{}'));}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('jp2|prefs',JSON.stringify(S));}catch(e){}};
 let D=null;
@@ -507,8 +508,9 @@ function render(){
 /* ---------- shell ---------- */
 $('app').innerHTML=`
 <header><h1>Jay Peak Run Tracker</h1><p class="sub">How each new GFS run changes the snow forecast for Jay Peak, Vermont.</p></header>
-<div class="ctl vw"><div class="seg" role="group" aria-label="View"><button data-view="trk">Storm tracker</button><button data-view="out">Long-term outlook</button></div></div>
+<div class="ctl vw"><div class="seg" role="group" aria-label="View"><button data-view="trk">Storm tracker</button><button data-view="out">Long-term outlook</button><button data-view="fh">Foothills Weather</button></div></div>
 <div id="out" hidden></div>
+<div id="fh" hidden></div>
 <div id="trk">
 <p id="runTop" class="runtop">Latest GFS run: loading…</p>
 <div class="ctl">
@@ -683,11 +685,79 @@ function renderOut(){
   +`<section class="card notes"><h2>Using these together</h2><ul><li>The cards are ranked by how much they matter for Jay, most important first.</li><li>Best setup: negative EPO with positive PNA, plus a moderate Greenland block. That brings cold air, northwest flow and repeated clippers and upslope events.</li><li>Worst setup: positive EPO with negative PNA. Storms track west of Vermont and Jay gets rain or ice with a brief upslope finish.</li><li>Index forecasts are fairly reliable to about 10 days and shaky by two weeks.</li></ul></section>`;
 }
 async function loadIdx(){if(!ixTried){ixTried=true;try{const r=await fetch('indices.json',{cache:'no-store'});if(r.ok)IX=await r.json();}catch(e){IX=null;}}renderOut();}
-function setView(){const o=S.view==='out';$('out').hidden=!o;$('trk').hidden=o;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.view===S.view));if(o)loadIdx();}
+/* ---------- Foothills Weather: the home weather station ---------- */
+let FH=null,fhAt=0;
+const dayName=ds=>new Intl.DateTimeFormat('en-US',{weekday:'short',month:'numeric',day:'numeric'}).format(new Date(ds+'T12:00:00'));
+function fhBars(el,days,o){ // o: hi(d), lo(d)|null, unit, dec, cls(d,part), tip(d), split (value where the bar changes class)
+  const N=days.length,Wd=900,Ht=200,l=40,r=10,tp=10,bt=26,hv=days.map(o.hi).filter(v=>v!=null),lv=o.lo?days.map(o.lo).filter(v=>v!=null):[0];
+  if(!hv.length){el.innerHTML='<p class="na">No data for this period.</p>';return;}
+  let mn=Math.min(...lv),mx=Math.max(...hv,o.min||0);const step=[0.05,0.1,0.25,0.5,1,2,5,10,20,50].find(q=>(mx-mn)/q<=6)||100;
+  mn=o.lo?Math.floor(mn/step)*step:0;mx=Math.max(mn+step,Math.ceil(mx/step-1e-9)*step);
+  const bw=(Wd-l-r)/N,y=v=>Ht-bt-(v-mn)/(mx-mn)*(Ht-tp-bt),gap=bw>4?1:0;
+  let g='';for(let v=mn;v<=mx+1e-9;v+=step)g+=`<line class="grid" x1="${l}" x2="${Wd-r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${l-6}" y="${(y(v)+4).toFixed(1)}" text-anchor="end">${+v.toFixed(2)}</text>`;
+  if(o.split!=null&&o.split>mn&&o.split<mx)g+=`<line class="xh" x1="${l}" x2="${Wd-r}" y1="${y(o.split).toFixed(1)}" y2="${y(o.split).toFixed(1)}"/>`;
+  let bars='';
+  days.forEach((d,j)=>{const x=l+j*bw,dd=+d.d.slice(8),lab=N<=31?j%7===0:N<=92?(dd===1||dd===15):dd===1;
+    if(lab)g+=`<text class="ax" x="${(x+bw/2).toFixed(1)}" y="${Ht-bt+16}" text-anchor="middle">${md(d.d)}</text>`;
+    const hi=o.hi(d),lo=o.lo?o.lo(d):mn;if(hi==null||lo==null||(!o.lo&&hi<=0))return;
+    const seg=(a,b,c)=>{if(b<=a)return;const h=Math.max(1.5,y(a)-y(b));bars+=`<rect class="${c}${d.p?' part':''}" x="${(x+gap).toFixed(1)}" y="${(y(a)-h).toFixed(1)}" width="${Math.max(1,bw-2*gap).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(2,bw/4).toFixed(1)}"/>`;};
+    if(o.split!=null&&lo<o.split&&hi>o.split){seg(lo,o.split,o.cls[0]);seg(o.split,hi,o.cls[1]);}else seg(lo,Math.max(hi,lo+(mx-mn)*0.004),o.split!=null?(hi<=o.split?o.cls[0]:o.cls[1]):o.cls[0]);});
+  el.innerHTML=`<svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="${o.label}"><g>${g}</g>${bars}<rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div>`;
+  const hit=el.querySelector('.hit'),tip=el.querySelector('.tip'),svg=el.querySelector('svg');
+  const mv=e=>{const bx=svg.getBoundingClientRect(),d=days[Math.floor(((e.clientX-bx.left)/bx.width*Wd-l)/bw)];if(!d)return;tip.hidden=false;tip.innerHTML=`<b>${dayName(d.d)}${d.p?' (so far)':''}</b><div>${o.tip(d)}</div>`;tip.style.left=Math.min(bx.width-190,Math.max(0,e.clientX-bx.left+12))+'px';tip.style.top='4px';};
+  hit.addEventListener('pointermove',mv);hit.addEventListener('pointerdown',mv);hit.addEventListener('pointerleave',()=>{tip.hidden=true;});
+}
+function fhLine(el,pts){ // last 48 hours of temperature
+  const p=pts.filter(q=>q[1]!=null);if(p.length<4){el.innerHTML='<p class="na">Not enough recent readings.</p>';return;}
+  const Wd=900,Ht=200,l=40,r=10,tp=10,bt=26,t0=p[0][0],t1=p[p.length-1][0],v=p.map(q=>q[1]),step=[2,5,10,20].find(q=>(Math.max(...v)-Math.min(...v))/q<=6)||20;
+  const mn=Math.floor(Math.min(...v)/step)*step,mx=Math.max(mn+step,Math.ceil(Math.max(...v)/step)*step),x=t=>l+(t-t0)/Math.max(1,t1-t0)*(Wd-l-r),y=q=>Ht-bt-(q-mn)/(mx-mn)*(Ht-tp-bt);
+  let g='';for(let q=mn;q<=mx+1e-9;q+=step)g+=`<line class="grid" x1="${l}" x2="${Wd-r}" y1="${y(q).toFixed(1)}" y2="${y(q).toFixed(1)}"/><text class="ax" x="${l-6}" y="${(y(q)+4).toFixed(1)}" text-anchor="end">${q}</text>`;
+  if(32>mn&&32<mx)g+=`<line class="xh" x1="${l}" x2="${Wd-r}" y1="${y(32).toFixed(1)}" y2="${y(32).toFixed(1)}"/><text class="ax" x="${Wd-r}" y="${(y(32)-4).toFixed(1)}" text-anchor="end">freezing</text>`;
+  for(let t=Math.ceil(t0/36e5)*36e5;t<=t1;t+=36e5){const hr=lhour(t);if(hr%6===0)g+=`<line class="grid" x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${tp}" y2="${Ht-bt}"/><text class="ax" x="${x(t).toFixed(1)}" y="${Ht-bt+16}" text-anchor="middle">${hr===0?fDay.format(t):fHr.format(t).replace(/^\w+ /,'')}</text>`;}
+  el.innerHTML=`<svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="Temperature over the last 48 hours"><g>${g}</g><polyline class="new" points="${p.map(q=>x(q[0]).toFixed(1)+','+y(q[1]).toFixed(1)).join(' ')}"/><line class="xh hx" y1="${tp}" y2="${Ht-bt}" visibility="hidden"/><rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div>`;
+  const hit=el.querySelector('.hit'),tip=el.querySelector('.tip'),svg=el.querySelector('svg'),hx=el.querySelector('.hx');
+  const mv=e=>{const bx=svg.getBoundingClientRect(),t=t0+((e.clientX-bx.left)/bx.width*Wd-l)/(Wd-l-r)*(t1-t0),q=p.reduce((a,b)=>Math.abs(b[0]-t)<Math.abs(a[0]-t)?b:a);
+    hx.setAttribute('x1',x(q[0]));hx.setAttribute('x2',x(q[0]));hx.setAttribute('visibility','visible');tip.hidden=false;
+    tip.innerHTML=`<b>${fFull.format(q[0])} ET</b><div><b>${q[1].toFixed(1)} °F</b>${q[2]!=null?' · gust '+q[2].toFixed(0)+' mph':''}</div>`;tip.style.left=Math.min(bx.width-180,Math.max(0,e.clientX-bx.left+12))+'px';tip.style.top='4px';};
+  hit.addEventListener('pointermove',mv);hit.addEventListener('pointerdown',mv);hit.addEventListener('pointerleave',()=>{tip.hidden=true;hx.setAttribute('visibility','hidden');});
+}
+function renderFh(){
+  const el=$('fh');
+  if(!FH||!FH.current){el.innerHTML='<section class="card"><h2>Foothills Weather</h2><p class="na">Station data is not available yet. It updates about every 30 minutes.</p></section>';return;}
+  const c=FH.current,n1=(v,d=1,u='')=>v==null?'—':v.toFixed(d)+u,age=Math.round((Date.now()-c.dateutc)/6e4),today=(FH.days||[]).find(d=>d.p)||{};
+  const pt=c.pres3h==null?'':Math.abs(c.pres3h)<0.02?'Steady over 3 hours':`${c.pres3h>0?'Rising':'Falling'} ${Math.abs(c.pres3h).toFixed(2)} in over 3 hours`;
+  const lr=c.lastRain?Math.floor((Date.now()-c.lastRain)/864e5):null,tile=(lab,big,unit,subs)=>`<div class="tile st"><span class="tl">${lab}</span><span class="tv">${big}<small>${unit}</small></span>${subs.filter(Boolean).map(x=>`<span class="ts">${x}</span>`).join('')}</div>`;
+  const days=(FH.days||[]).slice(-S.fh),full=days.filter(d=>!d.p),sum=(k)=>days.reduce((q,d)=>q+(d[k]||0),0),best=(k,dir)=>full.length?full.reduce((a,b)=>(dir*(b[k]??-1e9*dir))>(dir*(a[k]??-1e9*dir))?b:a):null;
+  const wet=best('rain',1),warm=best('hi',1),cold=best('lo',-1),gst=best('gust',1),frz=full.filter(d=>d.hi<=32).length;
+  el.innerHTML=`<p class="runtop">Station reading from <b>${fFull.format(c.dateutc)} ET</b> <span>${age<90?age+' minutes ago':Math.round(age/60)+' hours ago'}${age>150?' · the station or the data job may be offline':''} · refreshes about every 30 minutes</span></p>
+  <section class="tiles">
+    ${tile('Temperature',n1(c.tempf),'°F',[`Feels like ${n1(c.feelsLike,0,' °F')}`,today.hi!=null?`Today: high ${n1(today.hi,0)} · low ${n1(today.lo,0)} °F`:''])}
+    ${tile('Humidity',n1(c.humidity,0),'%',[`Dew point ${n1(c.dewPoint,0,' °F')}`])}
+    ${tile('Wind',c.windspeedmph==null?'—':(c.windspeedmph<0.5?'Calm':compass(c.winddir||0)+' '+c.windspeedmph.toFixed(0)),c.windspeedmph>=0.5?'mph':'',[`Gusting ${n1(c.windgustmph,0,' mph')}`,`Today’s peak gust ${n1(c.maxdailygust,0,' mph')}`])}
+    ${tile('Pressure',n1(c.baromrelin,2),'inHg',[pt])}
+    ${tile('Rain today',n1(c.dailyrainin,2),'in',[`This month ${n1(c.monthlyrainin,2,' in')} · this year ${n1(c.yearlyrainin,1,' in')}`,lr==null?'':lr===0?'Last rain: today':`Last rain: ${lr} day${lr===1?'':'s'} ago`])}
+    ${tile('Sun',n1(c.solarradiation,0),'W/m²',[`UV index ${n1(c.uv,0)}`])}
+  </section>
+  <section class="card"><h2>Temperature, last 48 hours</h2><div id="fh48" class="chart"></div></section>
+  <section class="card"><h2>Daily records <small>last ${days.length} days</small></h2>
+    <div class="ctl"><div class="seg" role="group" aria-label="Days shown">${[30,90,365].map(n=>`<button data-fh="${n}" aria-pressed="${S.fh===n}">${n===365?'1 year':n+' days'}</button>`).join('')}</div></div>
+    <p class="es fhs">Rain <b>${sum('rain').toFixed(2)} in</b>${wet&&wet.rain>0?` · wettest day <b>${wet.rain.toFixed(2)} in</b> (${md(wet.d)})`:''}${warm?` · warmest <b>${warm.hi.toFixed(0)} °F</b> (${md(warm.d)})`:''}${cold?` · coldest <b>${cold.lo.toFixed(0)} °F</b> (${md(cold.d)})`:''}${gst?` · peak gust <b>${gst.gust.toFixed(0)} mph</b> (${md(gst.d)})`:''} · <b>${frz}</b> day${frz===1?'':'s'} that stayed at or below freezing</p>
+    <h3>High and low temperature <small>°F</small></h3><p class="rkey"><span><i class="rf"></i>Below freezing</span><span><i class="rw"></i>Above freezing</span></p><div id="fhT" class="chart"></div>
+    <h3>Rain and melted precipitation <small>inches</small></h3><div id="fhR" class="chart"></div>
+    <h3>Peak wind gust <small>mph</small></h3><div id="fhG" class="chart"></div>
+    <p class="hint">One bar per day, in Eastern time. Tap a bar for that day’s numbers. Today’s bar is faded because the day is not over. The station measures liquid only, so snow shows up as melted precipitation and can read low in cold weather.</p></section>`;
+  fhLine($('fh48'),FH.recent||[]);
+  fhBars($('fhT'),days,{label:'Daily high and low temperature',hi:d=>d.hi,lo:d=>d.lo,split:32,cls:['rf','rw'],tip:d=>`High <b>${d.hi.toFixed(1)} °F</b> · low <b>${d.lo.toFixed(1)} °F</b>${d.avg!=null?' · average '+d.avg.toFixed(1):''}`});
+  fhBars($('fhR'),days,{label:'Daily rain',hi:d=>d.rain,min:0.25,cls:['rb'],tip:d=>`<b>${(d.rain||0).toFixed(2)} in</b>`});
+  fhBars($('fhG'),days,{label:'Daily peak gust',hi:d=>d.gust,min:10,cls:['rv'],tip:d=>`Peak gust <b>${(d.gust||0).toFixed(0)} mph</b>${d.wind!=null?' · average wind '+d.wind.toFixed(1)+' mph':''}`});
+}
+async function loadFh(){if(Date.now()-fhAt>5*6e4){fhAt=Date.now();try{const r=await fetch('foothills.json',{cache:'no-store'});if(r.ok)FH=await r.json();}catch(e){}}renderFh();}
+function setView(){if(!['trk','out','fh'].includes(S.view))S.view='trk';for(const k of ['trk','out','fh'])$(k).hidden=S.view!==k;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.view===S.view));if(S.view==='out')loadIdx();if(S.view==='fh')loadFh();}
 setView();
 document.addEventListener('click',e=>{
   const w=e.target.closest('[data-win]'),c=e.target.closest('[data-cum]'),vw=e.target.closest('[data-view]');
   if(vw){S.view=vw.dataset.view;savePrefs();setView();return;}
+  const fb=e.target.closest('[data-fh]');if(fb){S.fh=+fb.dataset.fh;savePrefs();renderFh();return;}
   if(w){S.win=w.dataset.win;savePrefs();render();}
   else if(c){S.cum=c.dataset.cum;savePrefs();render();}
   else if(e.target.id==='rf')load();
