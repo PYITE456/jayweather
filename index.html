@@ -85,6 +85,7 @@ dl{margin:8px 0 0;font-size:14px}dt{font-weight:600;margin-top:8px}dd{margin:2px
 svg .o1,svg .o2,svg .o3,svg .o4,svg .o5{opacity:1}
 .oc h3{font-size:14.5px;margin:12px 0 4px}.oc h3.sh{font-size:16px;margin-top:18px;padding-top:12px;border-top:1px solid var(--grid)}.oc p{font-size:14.5px;margin:6px 0}.oc ul{font-size:14.5px}.oc h3 .vt{font-size:12px;margin-left:4px;font-weight:600;text-transform:capitalize}
 .rb{fill:var(--blue)}.part{fill-opacity:.45}.tile.st{cursor:default}.fhs{font-size:13.5px;margin:10px 0}#fh h3{margin:16px 0 4px}#fh h3 small{font-weight:400;color:var(--ink2)}
+.frz{stroke:rgb(var(--dn));stroke-width:1.5}
 </style>
 </head>
 <body>
@@ -695,7 +696,7 @@ function fhBars(el,days,o){ // o: hi(d), lo(d)|null, unit, dec, cls(d,part), tip
   mn=o.lo?Math.floor(mn/step)*step:0;mx=Math.max(mn+step,Math.ceil(mx/step-1e-9)*step);
   const bw=(Wd-l-r)/N,y=v=>Ht-bt-(v-mn)/(mx-mn)*(Ht-tp-bt),gap=bw>4?1:0;
   let g='';for(let v=mn;v<=mx+1e-9;v+=step)g+=`<line class="grid" x1="${l}" x2="${Wd-r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${l-6}" y="${(y(v)+4).toFixed(1)}" text-anchor="end">${+v.toFixed(2)}</text>`;
-  if(o.split!=null&&o.split>mn&&o.split<mx)g+=`<line class="xh" x1="${l}" x2="${Wd-r}" y1="${y(o.split).toFixed(1)}" y2="${y(o.split).toFixed(1)}"/>`;
+  if(o.split!=null&&o.split>mn&&o.split<mx)g+=`<line class="frz" x1="${l}" x2="${Wd-r}" y1="${y(o.split).toFixed(1)}" y2="${y(o.split).toFixed(1)}"/><text class="ax" x="${Wd-r}" y="${(y(o.split)-4).toFixed(1)}" text-anchor="end">freezing</text>`;
   let bars='';
   days.forEach((d,j)=>{const x=l+j*bw,dd=+d.d.slice(8),lab=N<=31?j%7===0:N<=92?(dd===1||dd===15):dd===1;
     if(lab)g+=`<text class="ax" x="${(x+bw/2).toFixed(1)}" y="${Ht-bt+16}" text-anchor="middle">${md(d.d)}</text>`;
@@ -712,7 +713,7 @@ function fhLine(el,pts){ // last 48 hours of temperature
   const Wd=900,Ht=200,l=40,r=10,tp=10,bt=26,t0=p[0][0],t1=p[p.length-1][0],v=p.map(q=>q[1]),step=[2,5,10,20].find(q=>(Math.max(...v)-Math.min(...v))/q<=6)||20;
   const mn=Math.floor(Math.min(...v)/step)*step,mx=Math.max(mn+step,Math.ceil(Math.max(...v)/step)*step),x=t=>l+(t-t0)/Math.max(1,t1-t0)*(Wd-l-r),y=q=>Ht-bt-(q-mn)/(mx-mn)*(Ht-tp-bt);
   let g='';for(let q=mn;q<=mx+1e-9;q+=step)g+=`<line class="grid" x1="${l}" x2="${Wd-r}" y1="${y(q).toFixed(1)}" y2="${y(q).toFixed(1)}"/><text class="ax" x="${l-6}" y="${(y(q)+4).toFixed(1)}" text-anchor="end">${q}</text>`;
-  if(32>mn&&32<mx)g+=`<line class="xh" x1="${l}" x2="${Wd-r}" y1="${y(32).toFixed(1)}" y2="${y(32).toFixed(1)}"/><text class="ax" x="${Wd-r}" y="${(y(32)-4).toFixed(1)}" text-anchor="end">freezing</text>`;
+  if(32>mn&&32<mx)g+=`<line class="frz" x1="${l}" x2="${Wd-r}" y1="${y(32).toFixed(1)}" y2="${y(32).toFixed(1)}"/><text class="ax" x="${Wd-r}" y="${(y(32)-4).toFixed(1)}" text-anchor="end">freezing</text>`;
   for(let t=Math.ceil(t0/36e5)*36e5;t<=t1;t+=36e5){const hr=lhour(t);if(hr%6===0)g+=`<line class="grid" x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${tp}" y2="${Ht-bt}"/><text class="ax" x="${x(t).toFixed(1)}" y="${Ht-bt+16}" text-anchor="middle">${hr===0?fDay.format(t):fHr.format(t).replace(/^\w+ /,'')}</text>`;}
   el.innerHTML=`<svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="Temperature over the last 48 hours"><g>${g}</g><polyline class="new" points="${p.map(q=>x(q[0]).toFixed(1)+','+y(q[1]).toFixed(1)).join(' ')}"/><line class="xh hx" y1="${tp}" y2="${Ht-bt}" visibility="hidden"/><rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div>`;
   const hit=el.querySelector('.hit'),tip=el.querySelector('.tip'),svg=el.querySelector('svg'),hx=el.querySelector('.hx');
@@ -734,9 +735,8 @@ function renderFh(){
     ${tile('Temperature',n1(c.tempf),'°F',[`Feels like ${n1(c.feelsLike,0,' °F')}`,today.hi!=null?`Today: high ${n1(today.hi,0)} · low ${n1(today.lo,0)} °F`:''])}
     ${tile('Humidity',n1(c.humidity,0),'%',[`Dew point ${n1(c.dewPoint,0,' °F')}`])}
     ${tile('Wind',c.windspeedmph==null?'—':(c.windspeedmph<0.5?'Calm':compass(c.winddir||0)+' '+c.windspeedmph.toFixed(0)),c.windspeedmph>=0.5?'mph':'',[`Gusting ${n1(c.windgustmph,0,' mph')}`,`Today’s peak gust ${n1(c.maxdailygust,0,' mph')}`])}
-    ${tile('Pressure',n1(c.baromrelin,2),'inHg',[pt])}
     ${tile('Rain today',n1(c.dailyrainin,2),'in',[`This month ${n1(c.monthlyrainin,2,' in')} · this year ${n1(c.yearlyrainin,1,' in')}`,lr==null?'':lr<1?'Last rain: within the hour':lr<48?`Last rain: ${lr} hour${lr===1?'':'s'} ago`:`Last rain: ${Math.floor(lr/24)} days ago`])}
-    ${tile('Sun',n1(c.solarradiation,0),'W/m²',[`UV index ${n1(c.uv,0)}`])}
+    ${tile('UV index',n1(c.uv,0),'',[c.uv==null?'':c.uv<3?'Low':c.uv<6?'Moderate':c.uv<8?'High':c.uv<11?'Very high':'Extreme',`Solar radiation ${n1(c.solarradiation,0,' W/m²')}`])}
   </section>
   <section class="card"><h2>Temperature, last 48 hours</h2><div id="fh48" class="chart"></div></section>
   <section class="card"><h2>Daily records <small>last ${days.length} days</small></h2>
