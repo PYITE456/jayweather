@@ -1,4 +1,4 @@
-2026-12-28T14:40:39Z
+2026-12-28T14:48:33Z
 ao obs 45 last ['2026-12-28', 2.67] fc 15 members 31
 nao obs 45 last ['2026-12-28', 1.52] fc 15 members 31
 pna obs 45 last ['2026-12-28', 0.2] fc 15 members 31
@@ -8,14 +8,12 @@ romi.cpcolr.1x.txt lines 13141 head: 1991  1  1  0     0.12526    -0.06945     0
 omi.1x.txt lines 12959 head: 1991 1 1 0.23390 -0.69290 0.73132 | tail: 2026 6 24 -0.24596 -0.31677 0.40105
 mjo_omi last ['2026-12-23', 0.44, 0.47, 6, 0.65]
 strat obs 40 last ['2026-12-27', 34.7] fc 16 fc last ['2027-01-12', 31.5]
-ltm candidate failed hgt.day.1991-2020.ltm.nc <HTTPError 504: 'Gateway Time-out'>
-ltm candidate failed hgt.day.ltm.1991-2020.nc <HTTPError 504: 'Gateway Time-out'>
-ltm hgt.day.1981-2010.ltm.nc shape (365, 73, 144) lat0 90.0 lon0 0.0
-epo clim Jan1 471.3 Jul1 259.5 days 365
-wpo clim Jan1 445.5 Jul1 265.9 days 365
-gbi clim Jan1 5114.3 Jul1 5516.4 days 365
+ltm hgt.day.ltm.1991-2020.nc shape (365, 73, 144) lat0 90.0 lon0 0.0
+epo clim Jan1 473.5 Jul1 255.4 days 365
+wpo clim Jan1 449.5 Jul1 270.8 days 365
+gbi clim Jan1 5130.4 Jul1 5522.1 days 365
 epo monthly std [146.2, 147.8, 129.3, 109.9, 94.5, 74.4, 64.4, 70.1, 84.1, 109.6, 119.4, 133.1]
 wpo monthly std [111.4, 111.1, 112.8, 91.1, 75.8, 51.8, 49.0, 56.7, 63.2, 75.1, 103.9, 116.7]
-epo obs 40 last ['2026-12-27', 1.13] fc 34 from GEFS mean day7 ['2027-01-04', 0.37] gfs day7 ['2027-01-04', 0.38] last ['2027-01-30', 0.44]
-wpo obs 40 last ['2026-12-27', 2.24] fc 34 from GEFS mean day7 ['2027-01-04', 0.83] gfs day7 ['2027-01-04', 0.5] last ['2027-01-30', 0.55]
-gbi obs 40 last ['2026-12-27', -13] fc 34 from GEFS mean day7 ['2027-01-04', 125] gfs day7 ['2027-01-04', 147] last ['2027-01-30', 97]
+epo obs 40 last ['2026-12-27', 0.98] fc 34 from GEFS mean day7 ['2027-01-04', 0.4] gfs day7 ['2027-01-04', 0.41] last ['2027-01-30', 0.44]
+wpo obs 40 last ['2026-12-27', 2.09] fc 34 from GEFS mean day7 ['2027-01-04', 0.87] gfs day7 ['2027-01-04', 0.55] last ['2027-01-30', 0.63]
+gbi obs 40 last ['2026-12-27', -29] fc 34 from GEFS mean day7 ['2027-01-04', 109] gfs day7 ['2027-01-04', 131] last ['2027-01-30', 91]
