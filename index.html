@@ -79,6 +79,7 @@ details{margin-top:6px;font-size:13.5px}summary{cursor:pointer;color:var(--ink2)
 .ixs{width:100%;max-width:420px;height:auto;display:block}.ixb{fill:var(--grid);opacity:.6}.ixo,.ixf{fill:none;stroke:var(--blue);stroke-width:2}.ixf{stroke-dasharray:5 4}.ixc{fill:var(--blue)}.ixk{font-size:12px;color:var(--ink2);margin:2px 0 8px}
 dl{margin:8px 0 0;font-size:14px}dt{font-weight:600;margin-top:8px}dd{margin:2px 0 0}
 [hidden]{display:none!important}
+.runb{color:var(--ink);font-weight:700}
 </style>
 </head>
 <body>
@@ -344,7 +345,7 @@ function oroCard(){
   const a=D.now,b=a+48*H,L=D.gfs.map(R=>oro(R,a,b)),bi=L.findIndex(Boolean),chip=(o,ttl)=>`<span class="chip" title="${ttl}"${o&&o.lvl?` style="background:rgba(var(--dn),${(o.lvl*0.13).toFixed(2)})"`:''}>${o?o.lvl:'–'}</span>`;
   if(bi<0){$('oro').innerHTML='<h2>Orographic lift alert <small>next 48 hours</small></h2><p class="na">Upper-air data is not available yet.</p>';return;}
   const o=L[bi],R=D.gfs[bi],pt=o.ts==null?'':o.ts<=32?', cold enough for snow':o.ts<=35?', near freezing so a mix is possible':', too warm for snow';
-  $('oro').innerHTML=`<h2>Orographic lift alert <small>next 48 hours · GFS ${runLabel(R.run)}${bi?' (newest run with upper-air data)':''}</small></h2>
+  $('oro').innerHTML=`<h2>Orographic lift alert <small>next 48 hours · GFS <b class="runb">${runLabel(R.run)}</b>${bi?' (newest run with upper-air data)':''}</small></h2>
   <div class="orom" role="img" aria-label="Alert level ${o.lvl} of 5">${[1,2,3,4,5].map(n=>`<svg class="sir${n<=o.lvl?' on':''}" viewBox="0 0 24 24" aria-hidden="true">${SIREN}</svg>`).join('')}<div><b class="orol">Level ${o.lvl} of 5</b> · ${ORO_L[o.lvl]}</div></div>
   ${o.lvl?`<p class="es">Best 6 hours: <b>${fFull.format(o.from*1e3)} to ${fFull.format(o.to*1e3)} ET</b> · ${o.hrs} of ${o.n} hours favorable</p>
   <p class="es">In that stretch: 850 mb wind <b>${compass(o.dir)} ${o.mph.toFixed(0)} mph</b> · humidity <b>${o.rh.toFixed(0)}%</b> · Froude <b>${o.fr==null?'n/a':o.fr.toFixed(1)}</b> · summit <b>${o.ts==null?'n/a':o.ts.toFixed(0)+' °F'}</b>${pt}</p>`
@@ -385,7 +386,7 @@ function trends(W){
   $('trends').replaceChildren(Object.assign(document.createElement('h2'),{textContent:'Trends to call out'}),ul);
 }
 function ratioCard(w){
-  const a=w[0],b=w[1],bi=D.gfs.findIndex(R=>R.hasP),el=$('ratio'),head=`<h2>Snow ratio by hour <small>${w[2]}${bi>=0?' · GFS '+runLabel(D.gfs[bi].run):''}${D.nbm?' · NBM '+runLabel(D.nbm.run):''}</small> <span class="tag">long-range view</span></h2>`;
+  const a=w[0],b=w[1],bi=D.gfs.findIndex(R=>R.hasP),el=$('ratio'),head=`<h2>Snow ratio by hour <small>${w[2]}${bi>=0?' · GFS <b class="runb">'+runLabel(D.gfs[bi].run)+'</b>':''}${D.nbm?' · NBM <b class="runb">'+runLabel(D.nbm.run)+'</b>':''}</small> <span class="tag">long-range view</span></h2>`;
   if(bi<0){el.innerHTML=head+'<p class="na">Upper-air data is not available yet.</p>';return;}
   const R=D.gfs[bi],ev=storms(hourly(R,a,b)),prev=D.gfs.slice(bi+1).find(x=>x.hasP);
   if(!ev.length){el.innerHTML=head+`<p class="na">No snow event of an inch or more in the ${w[2]}.</p>`;return;}
@@ -464,7 +465,7 @@ function ens(a,b,det,wl){
   }).join('');
 }
 function others(a,b){
-  $('others').innerHTML=headRow('Model · run')+'<tbody>'+[D.gfs[0],...D.others].map(R=>`<tr><th>${R.label}<small>${runLabel(R.run)} · grid elev ${(Math.round(R.elev*3.2808/10)*10).toLocaleString()} ft</small></th>${COLS.map(c=>cell(c,agg(R,a,b),null,false)).join('')}</tr>`).join('')+'</tbody>';
+  $('others').innerHTML=headRow('Model · run')+'<tbody>'+[D.gfs[0],...D.others].map(R=>`<tr><th>${R.label}<small><b class="runb">${runLabel(R.run)}</b> · grid elev ${(Math.round(R.elev*3.2808/10)*10).toLocaleString()} ft</small></th>${COLS.map(c=>cell(c,agg(R,a,b),null,false)).join('')}</tr>`).join('')+'</tbody>';
 }
 function nbmLine(a,b){
   const x=nbmAgg(a,b);$('nbmLine').innerHTML=!D.nbm?'':x?`<b>NBM ${runLabel(D.nbm.run)}:</b> ${x.snow.toFixed(1)} in of snow from ${x.qpf.toFixed(2)} in of QPF${x.ratio?`, at about <b>${x.ratio.toFixed(0)}:1</b>`:''}.`:`<b>NBM ${runLabel(D.nbm.run)}:</b> not available for this period.`;
@@ -480,7 +481,7 @@ function timing(w){
 function render(){
   if(!D)return;
   const W=windows(),noSt=S.win==='st'&&!W.st,w=W[S.win]||W['48'],A=D.gfs.map(R=>agg(R,w[0],w[1]));
-  $('status').textContent=`Updated ${fFull.format(D.loaded)} ET · latest GFS run ${runLabel(D.gfs[0].run)} · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET${noSt?` · no storm of an inch or more in the next ${S.horizon} days, so showing 48 hours`:''}`;
+  $('status').innerHTML=`Updated ${fFull.format(D.loaded)} ET · latest GFS run <b class="runb">${runLabel(D.gfs[0].run)}</b> · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET${noSt?` · no storm of an inch or more in the next ${S.horizon} days, so showing 48 hours`:''}`;
   $('winT').textContent=w[2];$('cumT').textContent=W.tot[2];$('timT').textContent=W.tot[2];$('othT').textContent=w[2];
   trends(W);tiles(W);oroCard();table(A);cumChart(W.tot);ratioCard(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
   document.querySelectorAll('.seg [data-win]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.win===S.win));
