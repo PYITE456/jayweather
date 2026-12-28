@@ -708,14 +708,14 @@ function fhBars(el,days,o){ // o: hi(d), lo(d)|null, unit, dec, cls(d,part), tip
   const mv=e=>{const bx=svg.getBoundingClientRect(),d=days[Math.floor(((e.clientX-bx.left)/bx.width*Wd-l)/bw)];if(!d)return;tip.hidden=false;tip.innerHTML=`<b>${dayName(d.d)}${d.p?' (so far)':''}</b><div>${o.tip(d)}</div>`;tip.style.left=Math.min(bx.width-190,Math.max(0,e.clientX-bx.left+12))+'px';tip.style.top='4px';};
   hit.addEventListener('pointermove',mv);hit.addEventListener('pointerdown',mv);hit.addEventListener('pointerleave',()=>{tip.hidden=true;});
 }
-function fhLine(el,pts){ // last 48 hours of temperature
+function fhLine(el,pts,every=6,aria='Temperature over the last 48 hours'){ // temperature line; a time label every `every` hours
   const p=pts.filter(q=>q[1]!=null);if(p.length<4){el.innerHTML='<p class="na">Not enough recent readings.</p>';return;}
-  const Wd=900,Ht=200,l=40,r=10,tp=10,bt=26,t0=p[0][0],t1=p[p.length-1][0],v=p.map(q=>q[1]),step=[2,5,10,20].find(q=>(Math.max(...v)-Math.min(...v))/q<=6)||20;
+  const Wd=900,Ht=200,l=40,r=10,tp=10,bt=26,t0=p[0][0],t1=p[p.length-1][0],v=p.map(q=>q[1]),step=[0.5,1,2,5,10,20].find(q=>(Math.max(...v)-Math.min(...v))/q<=6)||20;
   const mn=Math.floor(Math.min(...v)/step)*step,mx=Math.max(mn+step,Math.ceil(Math.max(...v)/step)*step),x=t=>l+(t-t0)/Math.max(1,t1-t0)*(Wd-l-r),y=q=>Ht-bt-(q-mn)/(mx-mn)*(Ht-tp-bt);
   let g='';for(let q=mn;q<=mx+1e-9;q+=step)g+=`<line class="grid" x1="${l}" x2="${Wd-r}" y1="${y(q).toFixed(1)}" y2="${y(q).toFixed(1)}"/><text class="ax" x="${l-6}" y="${(y(q)+4).toFixed(1)}" text-anchor="end">${q}</text>`;
   if(32>mn&&32<mx)g+=`<line class="frz" x1="${l}" x2="${Wd-r}" y1="${y(32).toFixed(1)}" y2="${y(32).toFixed(1)}"/><text class="ax" x="${Wd-r}" y="${(y(32)-4).toFixed(1)}" text-anchor="end">freezing</text>`;
-  for(let t=Math.ceil(t0/36e5)*36e5;t<=t1;t+=36e5){const hr=lhour(t);if(hr%6===0)g+=`<line class="grid" x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${tp}" y2="${Ht-bt}"/><text class="ax" x="${x(t).toFixed(1)}" y="${Ht-bt+16}" text-anchor="middle">${hr===0?fDay.format(t):fHr.format(t).replace(/^\w+ /,'')}</text>`;}
-  el.innerHTML=`<svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="Temperature over the last 48 hours"><g>${g}</g><polyline class="new" points="${p.map(q=>x(q[0]).toFixed(1)+','+y(q[1]).toFixed(1)).join(' ')}"/><line class="xh hx" y1="${tp}" y2="${Ht-bt}" visibility="hidden"/><rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div>`;
+  for(let t=Math.ceil(t0/36e5)*36e5;t<=t1;t+=36e5){const hr=lhour(t);if(hr%every===0)g+=`<line class="grid" x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${tp}" y2="${Ht-bt}"/><text class="ax" x="${x(t).toFixed(1)}" y="${Ht-bt+16}" text-anchor="middle">${hr===0?fDay.format(t):fHr.format(t).replace(/^\w+ /,'')}</text>`;}
+  el.innerHTML=`<svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="${aria}"><g>${g}</g><polyline class="new" points="${p.map(q=>x(q[0]).toFixed(1)+','+y(q[1]).toFixed(1)).join(' ')}"/><line class="xh hx" y1="${tp}" y2="${Ht-bt}" visibility="hidden"/><rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div>`;
   const hit=el.querySelector('.hit'),tip=el.querySelector('.tip'),svg=el.querySelector('svg'),hx=el.querySelector('.hx');
   const mv=e=>{const bx=svg.getBoundingClientRect(),t=t0+((e.clientX-bx.left)/bx.width*Wd-l)/(Wd-l-r)*(t1-t0),q=p.reduce((a,b)=>Math.abs(b[0]-t)<Math.abs(a[0]-t)?b:a);
     hx.setAttribute('x1',x(q[0]));hx.setAttribute('x2',x(q[0]));hx.setAttribute('visibility','visible');tip.hidden=false;
@@ -738,6 +738,7 @@ function renderFh(){
     ${tile('Rain today',n1(c.dailyrainin,2),'in',[`This month ${n1(c.monthlyrainin,2,' in')} · this year ${n1(c.yearlyrainin,1,' in')}`,lr==null?'':lr<1?'Last rain: within the hour':lr<48?`Last rain: ${lr} hour${lr===1?'':'s'} ago`:`Last rain: ${Math.floor(lr/24)} days ago`])}
     ${tile('UV index',n1(c.uv,0),'',[c.uv==null?'':c.uv<3?'Low':c.uv<6?'Moderate':c.uv<8?'High':c.uv<11?'Very high':'Extreme',`Solar radiation ${n1(c.solarradiation,0,' W/m²')}`])}
   </section>
+  <section class="card"><h2>Temperature, last 4 hours</h2><div id="fh4" class="chart"></div></section>
   <section class="card"><h2>Temperature, last 48 hours</h2><div id="fh48" class="chart"></div></section>
   <section class="card"><h2>Daily records <small>last ${days.length} days</small></h2>
     <div class="ctl"><div class="seg" role="group" aria-label="Days shown">${[30,90,365].map(n=>`<button data-fh="${n}" aria-pressed="${S.fh===n}">${n===365?'1 year':n+' days'}</button>`).join('')}</div></div>
@@ -746,6 +747,7 @@ function renderFh(){
     <h3>Rain and melted precipitation <small>inches</small></h3><div id="fhR" class="chart"></div>
     <h3>Peak wind gust <small>mph</small></h3><div id="fhG" class="chart"></div>
     <p class="hint">One bar per day, in Eastern time. Tap a bar for that day’s numbers. Today’s bar is faded because the day is not over. The station measures liquid only, so snow shows up as melted precipitation and can read low in cold weather.</p></section>`;
+  fhLine($('fh4'),FH.last4&&FH.last4.length>3?FH.last4:(FH.recent||[]).filter(q=>q[0]>=c.dateutc-4.1*36e5),1,'Temperature over the last 4 hours');
   fhLine($('fh48'),FH.recent||[]);
   fhBars($('fhT'),days,{label:'Daily high and low temperature',hi:d=>d.hi,lo:d=>d.lo,split:32,cls:['rf','rw'],tip:d=>`High <b>${d.hi.toFixed(1)} °F</b> · low <b>${d.lo.toFixed(1)} °F</b>${d.avg!=null?' · average '+d.avg.toFixed(1):''}`});
   fhBars($('fhR'),days,{label:'Daily rain',hi:d=>d.rain,min:0.25,cls:['rb'],tip:d=>`<b>${(d.rain||0).toFixed(2)} in</b>`});

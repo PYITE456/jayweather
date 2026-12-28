@@ -115,6 +115,7 @@ def main():
     rec = sorted((r for r in recs if r['dateutc'] >= now_ms - 48 * 3600e3), key=lambda r: r['dateutc'])
     recent = [[r['dateutc'], num(r.get('tempf')), num(r.get('windgustmph')), num(r.get('dailyrainin')), num(r.get('baromrelin'))]
               for r in rec if dt.datetime.fromtimestamp(r['dateutc'] / 1000, tz).minute % 30 == 0]
+    last4 = [[r['dateutc'], num(r.get('tempf')), num(r.get('windgustmph'))] for r in rec if r['dateutc'] >= now_ms - 4.1 * 3600e3]  # every reading, last 4 hours
     p3 = [r for r in rec if abs(r['dateutc'] - (now_ms - 3 * 3600e3)) <= 10 * 60e3 and num(r.get('baromrelin')) is not None]
     keys = ['dateutc', 'tempf', 'feelsLike', 'humidity', 'windspeedmph', 'windgustmph', 'winddir', 'maxdailygust', 'baromrelin', 'hourlyrainin',
             'dailyrainin', 'eventrainin', 'weeklyrainin', 'monthlyrainin', 'yearlyrainin', 'solarradiation', 'uv', 'lastRain']
@@ -127,7 +128,7 @@ def main():
     cur['dewPoint'] = num(last.get('dewPoint')) if num(last.get('dewPoint')) is not None else dew(num(last.get('tempf')), num(last.get('humidity')))
     if p3 and num(last.get('baromrelin')) is not None:
         cur['pres3h'] = round(last['baromrelin'] - p3[0]['baromrelin'], 3)
-    json.dump({'updated': dt.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'), 'tz': str(tz), 'current': cur, 'recent': recent, 'days': days},
+    json.dump({'updated': dt.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'), 'tz': str(tz), 'current': cur, 'last4': last4, 'recent': recent, 'days': days},
               open(OUT, 'w'), separators=(',', ':'))
     log('days stored:', len(days), '| first', days[0]['d'] if days else None, '| last', days[-1]['d'] if days else None, '| recent points:', len(recent))
 
