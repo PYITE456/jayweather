@@ -726,7 +726,7 @@ function renderFh(){
   if(!FH||!FH.current){el.innerHTML='<section class="card"><h2>Foothills Weather</h2><p class="na">Station data is not available yet. It updates about every 30 minutes.</p></section>';return;}
   const c=FH.current,n1=(v,d=1,u='')=>v==null?'—':v.toFixed(d)+u,age=Math.round((Date.now()-c.dateutc)/6e4),today=(FH.days||[]).find(d=>d.p)||{};
   const pt=c.pres3h==null?'':Math.abs(c.pres3h)<0.02?'Steady over 3 hours':`${c.pres3h>0?'Rising':'Falling'} ${Math.abs(c.pres3h).toFixed(2)} in over 3 hours`;
-  const lr=c.lastRain?Math.floor((Date.now()-c.lastRain)/864e5):null,tile=(lab,big,unit,subs)=>`<div class="tile st"><span class="tl">${lab}</span><span class="tv">${big}<small>${unit}</small></span>${subs.filter(Boolean).map(x=>`<span class="ts">${x}</span>`).join('')}</div>`;
+  const lr=c.lastRain?Math.floor((Date.now()-c.lastRain)/36e5):null,tile=(lab,big,unit,subs)=>`<div class="tile st"><span class="tl">${lab}</span><span class="tv">${big}<small>${unit}</small></span>${subs.filter(Boolean).map(x=>`<span class="ts">${x}</span>`).join('')}</div>`;
   const days=(FH.days||[]).slice(-S.fh),full=days.filter(d=>!d.p),sum=(k)=>days.reduce((q,d)=>q+(d[k]||0),0),best=(k,dir)=>full.length?full.reduce((a,b)=>(dir*(b[k]??-1e9*dir))>(dir*(a[k]??-1e9*dir))?b:a):null;
   const wet=best('rain',1),warm=best('hi',1),cold=best('lo',-1),gst=best('gust',1),frz=full.filter(d=>d.hi<=32).length;
   el.innerHTML=`<p class="runtop">Station reading from <b>${fFull.format(c.dateutc)} ET</b> <span>${age<90?age+' minutes ago':Math.round(age/60)+' hours ago'}${age>150?' · the station or the data job may be offline':''} · refreshes about every 30 minutes</span></p>
@@ -735,7 +735,7 @@ function renderFh(){
     ${tile('Humidity',n1(c.humidity,0),'%',[`Dew point ${n1(c.dewPoint,0,' °F')}`])}
     ${tile('Wind',c.windspeedmph==null?'—':(c.windspeedmph<0.5?'Calm':compass(c.winddir||0)+' '+c.windspeedmph.toFixed(0)),c.windspeedmph>=0.5?'mph':'',[`Gusting ${n1(c.windgustmph,0,' mph')}`,`Today’s peak gust ${n1(c.maxdailygust,0,' mph')}`])}
     ${tile('Pressure',n1(c.baromrelin,2),'inHg',[pt])}
-    ${tile('Rain today',n1(c.dailyrainin,2),'in',[`This month ${n1(c.monthlyrainin,2,' in')} · this year ${n1(c.yearlyrainin,1,' in')}`,lr==null?'':lr===0?'Last rain: today':`Last rain: ${lr} day${lr===1?'':'s'} ago`])}
+    ${tile('Rain today',n1(c.dailyrainin,2),'in',[`This month ${n1(c.monthlyrainin,2,' in')} · this year ${n1(c.yearlyrainin,1,' in')}`,lr==null?'':lr<1?'Last rain: within the hour':lr<48?`Last rain: ${lr} hour${lr===1?'':'s'} ago`:`Last rain: ${Math.floor(lr/24)} days ago`])}
     ${tile('Sun',n1(c.solarradiation,0),'W/m²',[`UV index ${n1(c.uv,0)}`])}
   </section>
   <section class="card"><h2>Temperature, last 48 hours</h2><div id="fh48" class="chart"></div></section>
