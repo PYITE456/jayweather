@@ -26,7 +26,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add indices.json indices_log.txt clim_z500.json 2>/dev/null || git add indices.json indices_log.txt
+          git rm -q --ignore-unmatch clim_z500.json
+          git add indices.json indices_log.txt clim_z500_v2.json 2>/dev/null || git add indices.json indices_log.txt
           git diff --cached --quiet && exit 0
           git commit -m "Update long-term outlook indices"
           git pull --rebase origin main

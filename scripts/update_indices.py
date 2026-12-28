@@ -9,10 +9,12 @@ import csv, io, json, math, os, time, datetime as dt, urllib.request
 
 UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36'}
 LOG = []
-CLIM = 'clim_z500.json'
+CLIM = 'clim_z500_v2.json'
 # Sample points (all on the 2.5 degree reanalysis grid). Index = south box mean minus north box mean.
 BOX = {'epo': {'lon': [-160, -155, -150, -145, -140, -135, -130, -125], 's': [20, 25, 30, 35], 'n': [55, 60, 65]},
-       'wpo': {'lon': [140, 150, 160, 170, 180, -170, -160, -150], 's': [25, 30, 35, 40], 'n': [60, 65, 70]}}
+       'wpo': {'lon': [140, 150, 160, 170, 180, -170, -160, -150], 's': [25, 30, 35, 40], 'n': [60, 65, 70]},
+       # Greenland Blocking Index: mean 500 hPa height over 60-80N, 80-20W (no north box), reported as metres above normal
+       'gbi': {'lon': [-80, -70, -60, -50, -40, -30, -20], 's': [60, 65, 70, 75, 80], 'n': []}}
 
 
 def log(*a):
@@ -61,9 +63,9 @@ def cpc(name, level):
     return {'obs': o, 'fc': f, 'src': 'NOAA CPC; forecast is the GEFS ensemble mean'}
 
 
-def om(lats, lons, variables, past=40, fc=16):
-    url = ('https://api.open-meteo.com/v1/gfs?latitude=' + ','.join(str(x) for x in lats) + '&longitude=' + ','.join(str(x) for x in lons)
-           + '&hourly=' + ','.join(variables) + f'&past_days={past}&forecast_days={fc}&timeformat=unixtime&models=gfs_seamless')
+def om(lats, lons, variables, past=40, fc=16, host='api.open-meteo.com/v1/gfs', model='gfs_seamless'):
+    url = (f'https://{host}?latitude=' + ','.join(str(x) for x in lats) + '&longitude=' + ','.join(str(x) for x in lons)
+           + '&hourly=' + ','.join(variables) + f'&past_days={past}&forecast_days={fc}&timeformat=unixtime&models={model}')
     d = json.loads(get(url))
     if isinstance(d, dict):
         if d.get('error'):
@@ -128,12 +130,12 @@ def build_clim():
                     num_ = num_ + w * hgt[:, lat.index(float(la)), lon.index(float(lo % 360))]
                     den += w
             return num_ / den
-        diff = box(b['s']) - box(b['n'])
+        diff = box(b['s']) - (box(b['n']) if b['n'] else 0)
         n = len(diff)
         sm = [float(np.mean([diff[(i + j) % n] for j in range(-10, 11)])) for i in range(n)]  # 21-day smoothing
         out[k] = [round(x, 1) for x in sm[:365]]
         log(k, 'clim Jan1', out[k][0], 'Jul1', out[k][181], 'days', n)
-    for k in BOX:
+    for k in ('epo', 'wpo'):
         try:
             txt = get(f'https://downloads.psl.noaa.gov/Public/map/teleconnections/{k}.reanalysis.t10trunc.1948-present.txt', timeout=300).decode()
             by = {m: [] for m in range(1, 13)}
@@ -151,6 +153,33 @@ def build_clim():
     return out
 
 
+def box_series(tag, locs, clim):
+    """Daily index per box set from a list of Open-Meteo locations."""
+    acc = {}
+    for (k, part, la), loc in zip(tag, locs):
+        w = math.cos(math.radians(la))
+        for d, v in daily(loc['hourly']['time'], loc['hourly']['geopotential_height_500hPa']).items():
+            a = acc.setdefault((k, part, d), [0.0, 0.0, 0])
+            a[0] += w * v; a[1] += w; a[2] += 1
+    out = {}
+    for k, b in BOX.items():
+        std = clim.get('std', {}).get(k)
+        if k not in clim or (k != 'gbi' and not std):
+            continue
+        need = {p: len(b[p]) * len(b['lon']) for p in ('s', 'n')}
+        ser = {}
+        for d in sorted({x[2] for x in acc if x[0] == k}):
+            s_, n_ = acc.get((k, 's', d)), acc.get((k, 'n', d))
+            if not s_ or s_[2] != need['s'] or (need['n'] and (not n_ or n_[2] != need['n'])):
+                continue
+            day = dt.datetime.strptime(d, '%Y-%m-%d')
+            raw = s_[0] / s_[1] - (n_[0] / n_[1] if need['n'] else 0)
+            anom = raw - clim[k][min(364, day.timetuple().tm_yday - 1)]
+            ser[d] = round(anom) if k == 'gbi' else round(anom / std[day.month - 1], 2)
+        out[k] = ser
+    return out
+
+
 def epo_wpo():
     clim = json.load(open(CLIM)) if os.path.exists(CLIM) else build_clim()
     lats, lons, tag = [], [], []
@@ -159,33 +188,30 @@ def epo_wpo():
             for la in b[part]:
                 for lo in b['lon']:
                     lats.append(la); lons.append(lo); tag.append((k, part, la))
-    locs = om(lats, lons, ['geopotential_height_500hPa'])
+    today = dt.datetime.utcnow().strftime('%Y-%m-%d')
+    locs = om(lats, lons, ['geopotential_height_500hPa'], past=40, fc=16)
     if len(locs) != len(tag):
         raise RuntimeError(f'Open-Meteo returned {len(locs)} of {len(tag)} points')
-    acc = {}
-    for (k, part, la), loc in zip(tag, locs):
-        w = math.cos(math.radians(la))
-        for d, v in daily(loc['hourly']['time'], loc['hourly']['geopotential_height_500hPa']).items():
-            a = acc.setdefault((k, part, d), [0.0, 0.0, 0])
-            a[0] += w * v; a[1] += w; a[2] += 1
+    gfs = box_series(tag, locs, clim)
+    ens = {}
+    try:  # GEFS ensemble mean reaches about 34 days; preferred for the forecast part
+        time.sleep(70)
+        elocs = om(lats, lons, ['geopotential_height_500hPa'], past=0, fc=35, host='ensemble-api.open-meteo.com/v1/ensemble', model='ncep_gefs05_ensemble_mean')
+        if len(elocs) == len(tag):
+            ens = box_series(tag, elocs, clim)
+    except Exception as e:  # noqa
+        log('GEFS mean failed, using the GFS run for the forecast:', repr(e)[:200])
     res = {}
-    for k, b in BOX.items():
-        std = clim.get('std', {}).get(k)
-        if not std or k not in clim:
+    for k in BOX:
+        if k not in gfs:
             log(k, 'skipped: no normal or spread available')
             continue
-        need = {p: len(b[p]) * len(b['lon']) for p in ('s', 'n')}
-        ser = {}
-        for d in sorted({x[2] for x in acc if x[0] == k}):
-            s, n = acc.get((k, 's', d)), acc.get((k, 'n', d))
-            if not s or not n or s[2] != need['s'] or n[2] != need['n']:
-                continue
-            day = dt.datetime.strptime(d, '%Y-%m-%d')
-            raw = s[0] / s[1] - n[0] / n[1]
-            ser[d] = round((raw - clim[k][min(364, day.timetuple().tm_yday - 1)]) / std[day.month - 1], 2)
-        o, f = split(ser)
-        log(k, 'obs', len(o), 'last', o[-1] if o else None, 'fc', len(f), 'fc last', f[-1] if f else None)
-        res[k] = {'obs': o, 'fc': f, 'src': 'Estimated from GFS 500 hPa heights (Open-Meteo) against the NCEP/NCAR 1991-2020 normal, using NOAA PSL box definitions'}
+        o = [[d, v] for d, v in sorted(gfs[k].items()) if d < today][-45:]
+        ef = [[d, v] for d, v in sorted(ens.get(k, {}).items()) if d >= today]
+        gf = [[d, v] for d, v in sorted(gfs[k].items()) if d >= today]
+        f = ef if len(ef) >= 20 else gf
+        log(k, 'obs', len(o), 'last', o[-1] if o else None, 'fc', len(f), 'from', 'GEFS mean' if f is ef else 'GFS run', 'day7', f[7] if len(f) > 7 else None, 'gfs day7', gf[7] if len(gf) > 7 else None, 'last', f[-1] if f else None)
+        res[k] = {'obs': o, 'fc': f, 'src': 'Estimated from 500 hPa heights (GFS for recent days, ' + ('GEFS ensemble mean' if f is ef else 'a single GFS run') + ' for the forecast, via Open-Meteo) against the NCEP/NCAR 1991-2020 normal'}
     return res
 
 
@@ -309,7 +335,7 @@ def main():
         ew = {}
         out['errors']['epo_wpo'] = repr(e)[:300]
         log('ERROR epo_wpo', repr(e)[:300])
-    for k in ('epo', 'wpo'):
+    for k in ('epo', 'wpo', 'gbi'):
         if ew.get(k, {}).get('obs'):
             out['idx'][k] = ew[k]
         elif k in old:
