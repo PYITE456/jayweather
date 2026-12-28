@@ -81,6 +81,9 @@ dl{margin:8px 0 0;font-size:14px}dt{font-weight:600;margin-top:8px}dd{margin:2px
 [hidden]{display:none!important}
 .runb{color:var(--ink);font-weight:700}
 .runtop{font-size:16px;margin:0 0 12px;padding:8px 12px;background:var(--card);border:1px solid var(--bd);border-left:4px solid var(--blue);border-radius:8px}.runtop b{font-size:18px}.runtop span{color:var(--ink2);font-size:13px;margin-left:6px}
+.o1,.o2,.o3,.o4,.o5{fill:var(--blue);background:var(--blue)}.o1{fill-opacity:.22;opacity:.22}.o2{fill-opacity:.4;opacity:.4}.o3{fill-opacity:.6;opacity:.6}.o4{fill-opacity:.8;opacity:.8}.o5{fill-opacity:1;opacity:1}
+svg .o1,svg .o2,svg .o3,svg .o4,svg .o5{opacity:1}
+.oc h3{font-size:14.5px;margin:12px 0 4px}.oc h3.sh{font-size:16px;margin-top:18px;padding-top:12px;border-top:1px solid var(--grid)}.oc p{font-size:14.5px;margin:6px 0}.oc ul{font-size:14.5px}.oc h3 .vt{font-size:12px;margin-left:4px;font-weight:600;text-transform:capitalize}
 </style>
 </head>
 <body>
@@ -172,7 +175,7 @@ function froude(R,i){
 const clamp=x=>Math.max(0,Math.min(1,x));
 // Orographic lift index: each hour scored 0-1 on 850 mb wind direction (best from the NW), wind speed,
 // humidity and Froude number; the alert level rates the best 6-hour stretch in the window.
-function oro(R,a,b){
+function oroHours(R,a,b){
   if(!R.hasP||!R.t.length||R.t[R.t.length-1]<b)return null;const hs=[];
   for(let i=0;i<R.t.length;i++){
     const t=R.t[i];if(t<=a)continue;if(t>b)break;const k=R.pi.get(t);if(k==null)return null;const g=n=>(R.p[n]||[])[k];
@@ -181,12 +184,16 @@ function oro(R,a,b){
     const fd=clamp((70-d)/45),fs=clamp((sp/3.6-4)/9),fm=clamp((rh-65)/27),ff=!o?0.8:o.fr==null?0.5:0.5+0.5*clamp((o.fr-0.25)/0.55);
     hs.push({t,h:fd*fs*fm*ff,di,mph:sp*0.6214,rh,fr:o?o.fr:null,ts:ts==null?null:ts*1.8+32});
   }
-  if(hs.length<6)return null;
+  return hs;
+}
+const olvl=q=>q<0.1?0:q<0.25?1:q<0.4?2:q<0.55?3:q<0.75?4:5;
+function oro(R,a,b){
+  const hs=oroHours(R,a,b);if(!hs||hs.length<6)return null;
   let best=-1,bj=0;
   for(let j=0;j+6<=hs.length;j++){let q=0;for(let m=0;m<6;m++)q+=hs[j+m].h;if(q/6>best){best=q/6;bj=j;}}
   const w=hs.slice(bj,bj+6),avg=k=>{const v=w.map(x=>x[k]).filter(x=>x!=null);return v.length?v.reduce((p,c)=>p+c,0)/v.length:null;};
   let u=0,v=0;w.forEach(x=>{u+=Math.sin(x.di*Math.PI/180);v+=Math.cos(x.di*Math.PI/180);});
-  return{lvl:best<0.1?0:best<0.25?1:best<0.4?2:best<0.55?3:best<0.75?4:5,score:best,from:w[0].t-H,to:w[5].t,hrs:hs.filter(x=>x.h>=0.5).length,n:hs.length,
+  return{lvl:olvl(best),score:best,from:w[0].t-H,to:w[5].t,hrs:hs.filter(x=>x.h>=0.5).length,n:hs.length,
     dir:(Math.atan2(u,v)*180/Math.PI+360)%360,mph:avg('mph'),rh:avg('rh'),fr:avg('fr'),ts:avg('ts')};
 }
 // ----- hourly snow ratio -----
@@ -340,19 +347,26 @@ function spark(v){
   const mx=Math.max(...x,0.1),n=v.length,pts=v.map((y,i)=>y==null?null:[4+i*(112/(n-1)),24-y/mx*20]).filter(Boolean),l=pts[pts.length-1];
   return`<svg class="sp" viewBox="0 0 120 28" aria-hidden="true"><polyline points="${pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}"/><circle cx="${l[0].toFixed(1)}" cy="${l[1].toFixed(1)}" r="3"/></svg>`;
 }
-const SIREN='<path d="M6 17v-5a6 6 0 0 1 12 0v5z"/><rect x="4" y="18" width="16" height="3" rx="1"/><path d="M12 1.5v2.5M3.8 4.8l1.8 1.8M20.2 4.8l-1.8 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
 const ORO_L=['None','Unlikely','Possible','Likely','Very likely','Near certain'];
-function oroCard(){
-  const a=D.now,b=a+48*H,L=D.gfs.map(R=>oro(R,a,b)),bi=L.findIndex(Boolean),chip=(o,ttl)=>`<span class="chip" title="${ttl}"${o&&o.lvl?` style="background:rgba(var(--dn),${(o.lvl*0.13).toFixed(2)})"`:''}>${o?o.lvl:'–'}</span>`;
-  if(bi<0){$('oro').innerHTML='<h2>Orographic lift alert <small>next 48 hours</small></h2><p class="na">Upper-air data is not available yet.</p>';return;}
-  const o=L[bi],R=D.gfs[bi],pt=o.ts==null?'':o.ts<=32?', cold enough for snow':o.ts<=35?', near freezing so a mix is possible':', too warm for snow';
-  $('oro').innerHTML=`<h2>Orographic lift alert <small>next 48 hours · GFS <b class="runb">${runLabel(R.run)}</b>${bi?' (newest run with upper-air data)':''}</small></h2>
-  <div class="orom" role="img" aria-label="Alert level ${o.lvl} of 5">${[1,2,3,4,5].map(n=>`<svg class="sir${n<=o.lvl?' on':''}" viewBox="0 0 24 24" aria-hidden="true">${SIREN}</svg>`).join('')}<div><b class="orol">Level ${o.lvl} of 5</b> · ${ORO_L[o.lvl]}</div></div>
-  ${o.lvl?`<p class="es">Best 6 hours: <b>${fFull.format(o.from*1e3)} to ${fFull.format(o.to*1e3)} ET</b> · ${o.hrs} of ${o.n} hours favorable</p>
-  <p class="es">In that stretch: 850 mb wind <b>${compass(o.dir)} ${o.mph.toFixed(0)} mph</b> · humidity <b>${o.rh.toFixed(0)}%</b> · Froude <b>${o.fr==null?'n/a':o.fr.toFixed(1)}</b> · summit <b>${o.ts==null?'n/a':o.ts.toFixed(0)+' °F'}</b>${pt}</p>`
-  :'<p class="es">No favorable stretch. Upslope lift at Jay needs moist low-level air and wind from the west to northwest at about 20 mph or more.</p>'}
-  <p class="es">Level by GFS run, newest first: ${D.gfs.map((R2,i)=>chip(L[i],runLabel(R2.run))).join('')}</p>
-  ${D.others.length?`<p class="es">Other models: ${D.others.map(R2=>R2.label+' '+chip(oro(R2,a,b),runLabel(R2.run))).join(' &nbsp; ')}</p>`:''}`;
+function oroChart(w){ // hourly orographic lift potential over the long-range view
+  const a=w[0],b=w[1],bi=D.gfs.findIndex(R=>R.hasP),el=$('oroT'),head=`<h2>Orographic lift potential <small>${w[2]}${bi>=0?' · GFS <b class="runb">'+runLabel(D.gfs[bi].run)+'</b>':''}</small> <span class="tag">long-range view</span></h2>`;
+  const hs=bi>=0?oroHours(D.gfs[bi],a,b):null;
+  if(!hs||hs.length<6){el.innerHTML=head+'<p class="na">Upper-air data is not available yet.</p>';return;}
+  const o=oro(D.gfs[bi],a,b),pt=o.ts==null?'':o.ts<=32?', cold enough for snow':o.ts<=35?', near freezing so a mix is possible':', too warm for snow';
+  const key=`<p class="rkey">${[1,2,3,4,5].map(n=>`<span><i class="o${n}"></i>${n} <small>${ORO_L[n].toLowerCase()}</small></span>`).join('')}</p>`;
+  const N=hs.length,Wd=900,Ht=210,l=30,r=12,tp=10,bt=30,bw=(Wd-l-r)/N,y=v=>Ht-bt-v/5*(Ht-tp-bt);
+  let g='';for(let v=0;v<=5;v++)g+=`<line class="grid" x1="${l}" x2="${Wd-r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${l-6}" y="${(y(v)+4).toFixed(1)}" text-anchor="end">${v}</text>`;
+  let bars='',dn=0;
+  hs.forEach((h,j)=>{const x=l+j*bw;if(lhour((h.t-H)*1e3)===0){g+=`<line class="grid" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${tp}" y2="${Ht-bt}"/>`;if(S.horizon<10||dn%2===0)g+=`<text class="ax" x="${(x+3).toFixed(1)}" y="${Ht-bt+16}">${fDay.format((h.t-H)*1e3)}</text>`;dn++;}
+    const lv=olvl(h.h);if(lv>0){const hh=Math.max(2,Ht-bt-y(h.h*5));bars+=`<rect class="o${lv}" x="${(x+(bw>3?0.5:0)).toFixed(1)}" y="${(Ht-bt-hh).toFixed(1)}" width="${Math.max(1,bw-(bw>3?1:0)).toFixed(1)}" height="${hh.toFixed(1)}"/>`;}});
+  el.innerHTML=head+(o.lvl?`<p class="es"><b>Peaks at level ${o.lvl} of 5 (${ORO_L[o.lvl].toLowerCase()})</b> from ${fFull.format(o.from*1e3)} to ${fFull.format(o.to*1e3)} ET. In that stretch: 850 mb wind ${compass(o.dir)} ${o.mph.toFixed(0)} mph, humidity ${o.rh.toFixed(0)}%, Froude ${o.fr==null?'n/a':o.fr.toFixed(1)}, summit ${o.ts==null?'n/a':o.ts.toFixed(0)+' °F'}${pt}.</p>`:'<p class="es">No favorable stretch. Upslope lift at Jay needs moist low-level air and wind from the west to northwest at about 20 mph or more.</p>')
+    +key+`<div class="chart"><svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="Hourly orographic lift potential, level 0 to 5"><g>${g}</g>${bars}<rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div></div>
+    <p class="hint">Each bar is one hour, scored 0 to 5 from four 850 mb ingredients: wind direction (best from the northwest), wind speed, humidity and the Froude number. It measures lift, not snowfall, so check the summit temperature and the snow ratio chart above for what falls.</p>`;
+  const hit=el.querySelector('.hit'),tip=el.querySelector('.tip'),svg=el.querySelector('svg');
+  const mv=x=>{const bx=svg.getBoundingClientRect(),h=hs[Math.floor(((x.clientX-bx.left)/bx.width*Wd-l)/bw)];if(!h)return;
+    tip.hidden=false;tip.innerHTML=`<b>${fFull.format((h.t-H)*1e3)} ET</b><div>Level <b>${(h.h*5).toFixed(1)}</b> of 5, ${ORO_L[olvl(h.h)].toLowerCase()}</div><div>Wind ${compass(h.di)} ${h.mph.toFixed(0)} mph · humidity ${h.rh.toFixed(0)}%</div><div>Froude ${h.fr==null?'n/a':h.fr.toFixed(1)} · summit ${h.ts==null?'n/a':h.ts.toFixed(0)+' °F'}</div>`;
+    tip.style.left=Math.min(bx.width-200,Math.max(0,x.clientX-bx.left+12))+'px';tip.style.top='4px';};
+  hit.addEventListener('pointermove',mv);hit.addEventListener('pointerdown',mv);hit.addEventListener('pointerleave',()=>{tip.hidden=true;});
 }
 // "Trends to call out": score candidate observations and show the three that matter most
 function trends(W){
@@ -371,7 +385,7 @@ function trends(W){
   if(e){const v=e.map(x=>x.s10),lo=pct(v,.1),hi=pct(v,.9);if(c.s10>hi+1||c.s10<lo-1)out.push({p:5.5,t:`The newest GFS run has ${n1(c.s10)} in over 48 hours, ${c.s10>hi?'above':'below'} the GEFS 10–90% range of ${n1(lo)} to ${n1(hi)} in, so treat it as an outlier.`});}
   if(c&&c.qpf>=0.1&&c.rain/c.qpf>=0.25)out.push({p:3+2*c.rain/c.qpf,t:`${Math.round(c.rain/c.qpf*100)}% of the next 48 hours' precipitation falls as rain in the newest run${c.fl!=null?`, with the freezing level near ${(Math.round(c.fl/100)*100).toLocaleString()} ft`:''}.`});
   const o=D.gfs.map(R=>oro(R,D.now,D.now+48*H)).find(Boolean);
-  if(o&&o.lvl>=3)out.push({p:3+o.lvl*0.5,t:`Orographic lift alert is at level ${o.lvl} of 5, strongest from ${fFull.format(o.from*1e3)} to ${fFull.format(o.to*1e3)} ET.`});
+  if(o&&o.lvl>=3)out.push({p:3+o.lvl*0.5,t:`Orographic lift potential reaches level ${o.lvl} of 5 in the next 48 hours, strongest from ${fFull.format(o.from*1e3)} to ${fFull.format(o.to*1e3)} ET.`});
   const ec=D.others.find(R=>R.label.startsWith('ECMWF')),ea=ec&&agg(ec,w48[0],w48[1]);
   if(c&&ea&&Math.abs(ea.s10-c.s10)>=Math.max(2,0.3*Math.max(ea.s10,c.s10)))out.push({p:4.2,t:`ECMWF has ${n1(ea.s10)} in of snow over 48 hours against ${n1(c.s10)} in on the GFS.`});
   const t0=AT[0],t1=AT[1];
@@ -485,7 +499,7 @@ function render(){
   $('status').innerHTML=`Updated ${fFull.format(D.loaded)} ET · latest GFS run <b class="runb">${runLabel(D.gfs[0].run)}</b> · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET${noSt?` · no storm of an inch or more in the next ${S.horizon} days, so showing 48 hours`:''}`;
   {const R0=D.gfs[0];$('runTop').innerHTML=`Latest GFS run: <b>${runLabel(R0.run)}</b> <span>${fHr.format(R0.run)} ET · ${Math.round((D.loaded-R0.run)/36e5)} hours old${R0.hasP?'':' · upper-air data still arriving'} · page updated ${fFull.format(D.loaded)} ET</span>`;}
   $('winT').textContent=w[2];$('cumT').textContent=W.tot[2];$('timT').textContent=W.tot[2];$('othT').textContent=w[2];
-  trends(W);tiles(W);oroCard();table(A);cumChart(W.tot);ratioCard(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
+  trends(W);tiles(W);table(A);cumChart(W.tot);ratioCard(W.tot);oroChart(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
   document.querySelectorAll('.seg [data-win]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.win===S.win));
   document.querySelectorAll('[data-cum]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cum===S.cum));
 }
@@ -507,7 +521,6 @@ $('app').innerHTML=`
 <p id="status" class="status">Loading…</p>
 <section id="trends" class="card notes"></section>
 <section id="tiles" class="tiles"></section>
-<section id="oro" class="card"></section>
 <section class="card"><h2>Run-to-run changes <small id="winT"></small></h2>
   <p class="hint">Newest run on top. The small line under each number is the change from the run before it. Blue shading means snowier, colder or wetter than the prior run; red means the opposite.</p>
   <div class="scroll"><table id="runs"></table></div></section>
@@ -516,6 +529,7 @@ $('app').innerHTML=`
   <div id="cum" class="chart"></div>
   <p class="hint">One line per GFS run, in inches accumulated from now. The thick line is the newest run and lines fade with age. Lines that sit close together mean the runs agree. Kuchera needs upper-air data, so the newest run can be missing from that view for a few hours.</p></section>
 <section id="ratio" class="card"></section>
+<section id="oroT" class="card"></section>
 <section class="card"><h2>Ensemble spread <small id="ensT"></small></h2><div id="ens" class="ensg"></div>
   <p class="hint">Each thin tick is one ensemble member, the box is the middle half, the heavy tick is the median, and the triangle is the latest GFS run. A run-to-run change smaller than the box is mostly noise.</p></section>
 <section class="card"><h2>Other models <small id="othT"></small></h2><div class="scroll"><table id="others"></table></div>
@@ -532,7 +546,7 @@ $('app').innerHTML=`
   <li><b>Froude number</b> is a rough estimate from the surface, 925 mb and 850 mb data, using a 900 m ridge and flow from 295°. Under 1, low-level air is blocked and snow favors the western slopes; near or above 1, it crosses the ridge and favors the summit and east side. It reads “not westerly” when the low-level wind has no west-to-east component.</li>
   <li><b>Snow ratio by hour</b> uses the Kuchera ratio for each hour of the newest run with upper-air data. It is driven by the warmest temperature in the column, so it does not capture crystal type, and strong wind packs snow denser than the ratio shows.</li>
   <li><b>NBM</b> is NOAA's National Blend of Models on a 2.5 km grid. It forecasts snowfall directly, so its ratio is its snow divided by its liquid, counted only in hours at or below freezing. Its hourly detail drops to 3-hour steps after 36 hours.</li>
-  <li><b>Orographic lift alert</b> scores each of the next 48 hours on four 850 mb ingredients: wind direction (best from the northwest), wind speed, humidity and the Froude number. The level rates the best 6-hour stretch from 0 to 5. It is a rule-of-thumb index, not a calibrated probability, and it measures lift, not snowfall.</li>
+  <li><b>Orographic lift potential</b> scores each hour on four 850 mb ingredients: wind direction (best from the northwest), wind speed, humidity and the Froude number. The peak level rates the best 6-hour stretch from 0 to 5. It is a rule-of-thumb index, not a calibrated probability, and it measures lift, not snowfall.</li>
   <li><b>Expect low totals.</b> The GFS grid point here sits near 1,300 ft and cannot resolve Jay's upslope snow. Read the changes between runs more than the amounts.</li>
   <li>The newest run's upper-air data can arrive a few hours after its precipitation; until then those columns show a dash.</li></ul></section>
 </div>
@@ -552,13 +566,10 @@ const IDX=[
    why:'Those phases tend to build a trough over the eastern US a week or two later. Phases 4 to 6 tend to bring eastern warmth. It is the only index here with real lead time.'},
   {k:'nao',n:'NAO and Greenland blocking',full:'North Atlantic Oscillation',w:1.5,dir:-1,when:'1 to 2 weeks ahead',what:'The pressure difference between Iceland and the Azores, which shows whether high pressure is blocking the flow near Greenland.',scale:STD+' Greenland blocking is shown separately as the 500 mb height over Greenland in metres above or below normal: above about +80 m means a block is in place, and it usually goes with a negative NAO.',good:'Slightly negative NAO (about −0.3 to −1.5) with a moderate Greenland block',
    why:'A negative NAO slows storms down and holds cold air over the Northeast. Strongly negative can push the storm track south of Vermont, and Jay’s clipper and upslope snow does not depend on it, so it ranks below EPO and PNA.'},
-  {k:'ao',n:'AO',full:'Arctic Oscillation',w:1,dir:-1,when:'1 to 2 weeks ahead',what:'How tightly the jet stream holds cold air over the Arctic.',scale:STD,good:'Negative',
-   why:'A negative AO means a weaker, wavier jet that lets Arctic air spill south. For Jay it mostly confirms what EPO and NAO already show.'},
-  {k:'wpo',n:'WPO',full:'West Pacific Oscillation',w:1,dir:-1,when:'2 weeks ahead',what:'The same ridge-or-trough question as EPO, further west near the Bering Sea and Kamchatka.',scale:STD,good:'Negative',
-   why:'A negative WPO feeds cold air toward North America and often comes before a negative EPO. Treat it as an early hint, not a signal by itself.'},
-  {k:'strat',n:'Stratospheric warming',full:'Polar vortex wind at 10 hPa, 60°N',w:0.5,when:'2 to 6 weeks ahead',what:'The strength of the west-to-east wind circling the pole about 30 km up. A sudden stratospheric warming is when that wind collapses or reverses.',
-   scale:'Measured in metres per second. Around 20 to 50 in midwinter is a healthy vortex, under 10 is weak, and below zero is a major warming.',good:'Weak or reversed',
-   why:'A collapsed vortex often leads to a negative AO and NAO and cold outbreaks 2 to 6 weeks later, but the cold sometimes goes to Europe or Asia. It is rare and the least reliable signal for Jay.'}];
+  {k:'strat',n:'Polar vortex',full:'Wind at 10 hPa, 60°N, and the Arctic Oscillation',w:1,when:'1 to 6 weeks ahead',what:'A band of strong west-to-east wind circling the pole that holds the coldest air in the Arctic. The card shows its strength about 30 km up (the 10 hPa wind) and whether that is reaching the ground, which is what the Arctic Oscillation (AO) measures.',
+   scale:'Wind is in metres per second: around 20 to 50 in midwinter is a healthy vortex, under 10 is weak, and below zero is a “sudden stratospheric warming”, a full breakdown. AO is in standard deviations: positive means the cold is locked near the pole, negative means it is spilling south.',good:'Negative AO; a weakening vortex aloft is the early warning',
+   why:'A strong vortex with a positive AO keeps Arctic air bottled up, so cold shots into Vermont are brief. When the vortex weakens or breaks down, the AO usually turns negative 2 to 6 weeks later and Arctic air spills south, though sometimes toward Europe or Asia instead.'}];
+const AOD={k:'ao',n:'AO',dir:-1};
 let IX=null,ixTried=false;
 const sgn=v=>Math.abs(v)<0.05?'0.0':(v>0?'+':'−')+Math.abs(v).toFixed(1);
 function verdict(d,v){ // v: number, or {phase,amp} for MJO. s: 1 helps Jay, -1 hurts, 0 neutral
@@ -595,23 +606,81 @@ function ixSpark(d,v){ // last 30 days and the forecast on a dated axis
   for(let i=0;i<all.length;i+=step)g+=`<text class="ax" x="${x(all[i][0]).toFixed(1)}" y="${Ht-6}" text-anchor="middle">${md(all[i][0])}</text><line class="grid" x1="${x(all[i][0]).toFixed(1)}" x2="${x(all[i][0]).toFixed(1)}" y1="${Ht-bt}" y2="${Ht-bt+4}"/>`;
   return`<svg class="ixs" viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="${d.n}: last 30 days and forecast by date">${st?'':`<rect class="ixb" x="${l}" width="${Wd-l-r}" y="${y(0.5).toFixed(1)}" height="${(y(-0.5)-y(0.5)).toFixed(1)}"/>`}${g}<line class="xh" x1="${x(now[0]).toFixed(1)}" x2="${x(now[0]).toFixed(1)}" y1="${tp}" y2="${Ht-bt}"/><text class="ax" x="${x(now[0]).toFixed(1)}" y="11" text-anchor="middle">latest ${md(now[0])}</text><polyline class="ixo" points="${pl(o)}"/>${f.length?`<polyline class="ixf" points="${pl([now].concat(f))}"/>`:''}<circle class="ixc" cx="${x(now[0]).toFixed(1)}" cy="${y(now[1]).toFixed(1)}" r="3.5"/></svg><p class="ixk">Dates run along the bottom. Solid is the last 30 days${f.length?`, dashed is the forecast to ${md(f[f.length-1][0])}`:''}${st?'':'; the shaded band is neutral'}.</p>`;
 }
+const SAYX={
+  epo:q=>q>0?'a ridge over Alaska is sending Arctic air into the central and eastern US':q<0?'a trough near Alaska is flooding North America with mild Pacific air':'there is no strong push of either Arctic or Pacific air',
+  pna:q=>q>0?'a ridge in the West and a trough in the East put New England in cold northwest flow, the direction that produces Jay’s upslope snow':q<0?'a ridge over the Southeast steers storms west of Vermont, which means rain or mixed precipitation at Jay':'the flow is fairly flat, so systems move through quickly without a favored track',
+  blk:(nq,g)=>g!=null&&g>=200?'a very strong Greenland block holds cold air in place but can push storms south of Vermont':(g!=null&&g>=80)||nq>0?'high pressure near Greenland is slowing storms down and helping cold air hold over the Northeast':(g!=null&&g<=-80)||nq<0?'there is no blocking near Greenland, so storms move through quickly and cold shots are brief':'blocking near Greenland is close to normal',
+  vort:(aq,w)=>w!=null&&w<10?'the polar vortex is weak aloft, which raises the odds of Arctic outbreaks in the weeks that follow':aq>0?'the polar vortex has loosened its grip and Arctic air is spilling south':aq<0?'the polar vortex is strong and keeping the coldest air locked near the pole':'the polar vortex is not pushing things either way',
+  mjo:(q,m)=>!m||m.amp<1?'the tropics are quiet and not steering the pattern':q>0?'tropical storminess is in a position that tends to build an eastern trough one to two weeks later':q<0?'tropical storminess is in a position that tends to bring warmth to the East one to two weeks later':'tropical storminess is active but in a position with no clear effect on the East'};
+const MOVE={epo:['the mild Pacific flow is easing, which lets colder air return to the East','Pacific air is taking over, which cuts off the Arctic supply'],
+  pna:['a ridge is building over the Southeast, which pushes the storm track west of Vermont','the eastern trough is building and the flow over New England is turning northwesterly'],
+  nao:['blocking is developing near Greenland, which slows storms and helps cold air hold','blocking is breaking down, so storms move faster and cold is harder to hold'],
+  ao:['the polar vortex is loosening its hold, giving Arctic air a path south','the cold is retreating toward the pole']};
+const gm=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(0)+' m';
 function renderOut(){
-  const rows=IDX.map(d=>{const v=ixVals(d);return{d,v,now:verdict(d,v.cur),nxt:verdict(d,v.fc),far:verdict(d,v.fc2)};}),have=rows.filter(r=>r.now),gb=ixVals({k:'gbi'},'gbi');
+  const R={};IDX.forEach(d=>{const v=ixVals(d);R[d.k]={d,v,now:verdict(d,v.cur),nxt:verdict(d,v.fc),far:verdict(d,v.fc2)};});
+  const av=ixVals(AOD,'ao');R.ao={d:AOD,v:av,now:verdict(AOD,av.cur),nxt:verdict(AOD,av.fc),far:verdict(AOD,av.fc2)};
+  const gv=ixVals({k:'gbi'},'gbi');R.gbi={v:gv,now:gbiVerdict(gv.cur),nxt:gbiVerdict(gv.fc),far:gbiVerdict(gv.fc2)};
+  const val=(k,p)=>{const v=R[k].v;return p==='now'?v.cur:p==='nxt'?v.fc:v.fc2;},any=IDX.some(d=>R[d.k].now);
+  // weighted tally for one period. The MJO acts with a one to two week lag, so today's phase counts toward days 6 to 14.
+  const tally=p=>{const parts=[],add=(name,w,o,why)=>{if(o)parts.push({name,w,s:o.s,why});};
+    add('EPO',3,R.epo[p]);add('PNA',3,R.pna[p]);if(p!=='far')add('MJO',2,R.mjo.now);add('NAO',1.5,R.nao[p]);
+    const w10=val('strat',p),ao=R.ao[p];if(ao||w10!=null)parts.push({name:'Polar vortex',w:1,s:w10!=null&&w10<10?1:ao?ao.s:0});
+    const sc=parts.reduce((q,x)=>q+x.w*x.s,0),mx=parts.reduce((q,x)=>q+x.w,0),ratio=mx?sc/mx:0;
+    return{parts,sc,mx,lab:!parts.length?null:ratio>0.33?'favorable':ratio<-0.33?'unfavorable':'mixed'};};
+  const T={now:tally('now'),nxt:tally('nxt'),far:tally('far')};
+  const lines=p=>{const o=[];
+    if(R.epo[p])o.push(`<b>Cold air supply</b> (EPO ${sgn(val('epo',p))}): ${SAYX.epo(R.epo[p].s)}.`);
+    if(R.pna[p])o.push(`<b>Storm track</b> (PNA ${sgn(val('pna',p))}): ${SAYX.pna(R.pna[p].s)}.`);
+    if(R.nao[p]||R.gbi[p])o.push(`<b>Blocking</b> (${[R.nao[p]?'NAO '+sgn(val('nao',p)):'',R.gbi[p]?'Greenland '+gm(val('gbi',p)):''].filter(Boolean).join(', ')}): ${SAYX.blk(R.nao[p]?R.nao[p].s:0,val('gbi',p))}.`);
+    if(R.ao[p]||val('strat',p)!=null)o.push(`<b>Polar vortex</b> (${[R.ao[p]?'AO '+sgn(val('ao',p)):'',val('strat',p)!=null?'wind aloft '+val('strat',p).toFixed(0)+' m/s':''].filter(Boolean).join(', ')}): ${SAYX.vort(R.ao[p]?R.ao[p].s:0,val('strat',p))}.`);
+    if(p==='now'&&R.mjo.now)o.push(`<b>Tropics</b> (MJO phase ${R.mjo.v.cur.phase}, amplitude ${R.mjo.v.cur.amp.toFixed(1)}): ${SAYX.mjo(R.mjo.now.s,R.mjo.v.cur)}.`);
+    return o;};
   let concl;
-  if(!have.length)concl=`<p><b>Live index values are not connected yet.</b> The cards below explain each index, how to read its scale and what Jay wants from it, in order of importance.</p>`;
+  if(!any)concl=`<h2>Outlook summary</h2><p><b>Live index values are not connected yet.</b> The cards below explain each index, how to read its scale and what Jay wants from it, in order of importance.</p>`;
   else{
-    let sc=0,mx=0;const use=r=>r.nxt||r.now;have.forEach(r=>{sc+=r.d.w*use(r).s;mx+=r.d.w;});
-    const ratio=sc/mx,head=ratio>0.33?['Favorable','up','▲']:ratio<-0.33?['Unfavorable','dn','▼']:['Mixed','nu','●'],lst=q=>have.filter(r=>use(r).s===q).map(r=>r.d.n);
-    const f=lst(1),u=lst(-1),z=lst(0),top=have.slice(0,2).map(r=>`${r.d.n} is ${use(r).s>0?'helping':use(r).s<0?'hurting':'neutral'}`).join(' and ');
-    concl=`<p class="cv"><span class="vt ${head[1]}">${head[2]} ${head[0]} for Jay</span> <small>pattern lean for roughly the next two weeks</small></p>
-    <ul><li>The two that matter most: ${top}.</li><li>${f.length?'Working for Jay: '+f.join(', ')+'.':'Nothing is clearly working for Jay.'} ${u.length?'Working against: '+u.join(', ')+'.':'Nothing is clearly working against.'}</li>${z.length?`<li>Neutral or no signal: ${z.join(', ')}.</li>`:''}${have.some(r=>r.far)?`<li>Further out, days 15 to 30 (low confidence): ${have.filter(r=>r.far).map(r=>`${r.d.n} ${r.far.s>0?'favorable':r.far.s<0?'unfavorable':'neutral'}`).join(', ')}.</li>`:''}</ul>
-    <p class="hint">This is a lean in the odds, not a snowfall forecast. Inside 7 days use the storm tracker. Index data updated ${IX.updated?fFull.format(Date.parse(IX.updated))+' ET':'recently'}${have.length<IDX.length?'; not available: '+rows.filter(r=>!r.now).map(r=>r.d.n).join(', '):''}.</p>`;
+    const main=T.nxt.lab?T.nxt:T.now,head=main.lab==='favorable'?['Favorable','up','▲']:main.lab==='unfavorable'?['Unfavorable','dn','▼']:['Mixed','nu','●'];
+    const pos=main.parts.filter(x=>x.s>0).sort((a,b)=>b.w-a.w),neg=main.parts.filter(x=>x.s<0).sort((a,b)=>b.w-a.w);
+    const prog=[T.now.lab?`${T.now.lab} today`:'',T.nxt.lab?`${T.nxt.lab} in days 6 to 14`:'',T.far.lab?`${T.far.lab} in days 15 to 30 (low confidence)`:''].filter(Boolean);
+    const bottom=`The pattern for Jay is ${prog.join(', then ')}. ${pos.length?`Working in Jay’s favor: ${pos.map(x=>x.name).join(', ')}.`:'Nothing is clearly working in Jay’s favor.'} ${neg.length?`Working against: ${neg.map(x=>x.name).join(', ')}.`:'Nothing is clearly working against it.'}`;
+    // trends: indices forecast to move meaningfully between now and days 6 to 14
+    const tr=[];
+    for(const k of ['epo','pna','nao','ao']){const a=val(k,'now'),b=val(k,'nxt');if(a==null||b==null||Math.abs(b-a)<0.6)continue;const dir=k==='pna'?1:-1,up=b>a;
+      tr.push(`<b>${k.toUpperCase()} is forecast to ${up?'rise':'fall'} from ${sgn(a)} to ${sgn(b)}.</b> In plain terms, ${MOVE[k][up?1:0]}. ${(b-a)*dir>0?'That helps Jay.':'That works against Jay.'}`);}
+    {const a=val('gbi','now'),b=val('gbi','nxt');if(a!=null&&b!=null&&Math.abs(b-a)>=70)tr.push(`<b>Heights over Greenland are forecast to ${b>a?'rise':'fall'} from ${gm(a)} to ${gm(b)} against normal.</b> ${b>a?'A block is trying to form, which would slow storms down and help cold air hold. Above about +200 m it can push storms south of Vermont.':'Blocking is fading, so storms will move through faster.'}`);}
+    {const a=val('strat','now'),b=val('strat','nxt');if(a!=null&&b!=null&&Math.abs(b-a)>=10)tr.push(`<b>The polar vortex wind aloft is forecast to ${b>a?'strengthen':'weaken'} from ${a.toFixed(0)} to ${b.toFixed(0)} m/s.</b> ${b>a?'A stronger vortex keeps cold air bottled up near the pole.':'A weakening vortex is the early sign that Arctic air may be released south in the following weeks.'}`);}
+    {const a=val('epo','nxt'),b=val('epo','far');if(a!=null&&b!=null&&Math.abs(b-a)>=0.5)tr.push(`<b>Further out, EPO drifts from ${sgn(a)} to ${sgn(b)} in days 15 to 30.</b> That would mean ${b<a?'a better':'a worse'} supply of cold air, but forecasts that far out are low confidence.`);}
+    if(!tr.length)tr.push('No index is forecast to change much over the next two weeks, so expect more of the current pattern.');
+    // things to watch
+    const wt=[];
+    {const f=val('epo','nxt')??val('epo','now');if(f!=null)wt.push(f>-0.5?`<b>EPO dropping below −0.5</b> (latest forecast ${sgn(f)}). EPO is the switch for Arctic air: until it goes negative, cold shots into Vermont tend to be short.`:`<b>EPO staying below −0.5</b> (latest forecast ${sgn(f)}). The Arctic supply is open; a rebound above zero would shut it.`);}
+    {const f=val('pna','nxt')??val('pna','now');if(f!=null)wt.push(f<0.5?`<b>PNA rising above +0.5</b> (latest forecast ${sgn(f)}). That is when the flow over New England turns northwesterly and upslope snow becomes regular.`:`<b>PNA holding above +0.5</b> (latest forecast ${sgn(f)}). Northwest flow is in place; a drop below zero would bring the Southeast ridge and rain risk back.`);}
+    {const f=val('gbi','nxt')??val('gbi','now');if(f!=null)wt.push(f>=80?`<b>Greenland blocking above +200 m</b> (latest forecast ${gm(f)}). A moderate block helps Jay, but a very strong one can push storms south of Vermont.`:`<b>A Greenland block forming, above +80 m</b> (latest forecast ${gm(f)}). Without one, storms pass quickly and cold does not stay.`);}
+    if(R.mjo.now){const m=R.mjo.v.cur;wt.push(m.amp<1?`<b>MJO amplitude rising above 1</b> (now ${m.amp.toFixed(1)}, phase ${m.phase}). If it strengthens in phases 7, 8, 1 or 2, expect a colder, stormier East one to two weeks later; in phases 4 to 6, a warmer one.`:`<b>MJO moving through the phases</b> (now phase ${m.phase}, amplitude ${m.amp.toFixed(1)}). Phases 7, 8, 1 and 2 favor an eastern trough one to two weeks later; phases 4 to 6 favor warmth.`);}
+    {const f=val('strat','now');if(f!=null)wt.push(f>=20?`<b>Polar vortex wind falling below 20 m/s</b> (now ${f.toFixed(0)}). That would be the first sign of the vortex weakening, which can release Arctic air 2 to 6 weeks later.`:`<b>Polar vortex wind near or below zero</b> (now ${f.toFixed(0)} m/s). A breakdown raises the odds of Arctic outbreaks 2 to 6 weeks later, though not always over North America.`);}
+    const why=main.parts.map(x=>`<li><b>${x.name}</b> (weight ${x.w}): ${x.s>0?'favorable, adds '+x.w:x.s<0?'unfavorable, subtracts '+x.w:'neutral, adds nothing'}.</li>`).join('');
+    const sec=(t,p)=>{const L=lines(p);return L.length?`<h3>${t}${T[p].lab?` <span class="vt ${T[p].lab==='favorable'?'up':T[p].lab==='unfavorable'?'dn':'nu'}">${T[p].lab}</span>`:''}</h3><ul>${L.map(x=>`<li>${x}</li>`).join('')}</ul>`:'';};
+    concl=`<h2>Outlook summary</h2>
+    <p class="cv"><span class="vt ${head[1]}">${head[2]} ${head[0]} for Jay</span> <small>pattern lean for roughly the next two weeks</small></p>
+    <p>${bottom}</p>
+    <h3 class="sh">What the next several weeks look like</h3>
+    ${sec('Right now','now')}${sec('Days 6 to 14','nxt')}${sec('Days 15 to 30 · low confidence','far')}
+    <h3 class="sh">Trends worth calling out</h3><ul>${tr.map(x=>`<li>${x}</li>`).join('')}</ul>
+    <h3 class="sh">What to watch</h3><ul>${wt.map(x=>`<li>${x}</li>`).join('')}</ul>
+    <h3 class="sh">How this conclusion was reached</h3>
+    <p>The verdict is a weighted tally of the days 6 to 14 forecasts. EPO and PNA carry the most weight because they decide whether cold air is available and whether the flow over New England comes from the northwest. Today’s MJO counts toward days 6 to 14 because the tropics act with a one to two week delay.</p>
+    <ul>${why}</ul>
+    <p>Total: ${main.sc>0?'+':main.sc<0?'−':''}${Math.abs(main.sc)} out of a possible ±${main.mx}. Above one third of the maximum reads favorable, below minus one third unfavorable, and in between mixed.</p>
+    <p class="hint">This describes the odds the large-scale pattern sets up, not snowfall. Inside 7 days use the storm tracker. Days 15 to 30 are ensemble averages that drift toward normal, so read them for direction only. Index data updated ${IX.updated?fFull.format(Date.parse(IX.updated))+' ET':'recently'}.</p>`;
   }
-  $('out').innerHTML=`<section class="card notes"><h2>Conclusion</h2>${concl}</section>`+rows.map((r,i)=>{const d=r.d,v=r.v;
+  const row=(lab,o)=>o?`<div><div class="tl">${lab}</div><b>${o.t}</b> ${vtag(o)}</div>`:'';
+  $('out').innerHTML=`<section class="card notes oc">${concl}</section>`+IDX.map((d,i)=>{const r=R[d.k],v=r.v;
+    const extra=d.k==='nao'&&R.gbi.now?`<div class="ixv gb">${row(`Greenland blocking now${gv.date?' ('+md(gv.date)+')':''}`,R.gbi.now)}${row('Days 6 to 14',R.gbi.nxt)}${row('Days 15 to 30 · low confidence',R.gbi.far)}</div>`
+      :d.k==='strat'&&R.ao.now?`<div class="ixv gb">${row(`Arctic Oscillation now${av.date?' ('+md(av.date)+')':''}`,R.ao.now)}${row('Days 6 to 14',R.ao.nxt)}</div>`:'';
     return`<section class="card ix"><h2><span class="rk">${i+1}</span>${d.n} <small>${d.full} · matters ${d.when}</small></h2>
-    ${r.now?`<div class="ixv"><div><div class="tl">Now${v.date?' ('+md(v.date)+')':''}</div><b>${r.now.t}</b> ${vtag(r.now)}</div>${r.nxt?`<div><div class="tl">Forecast, days 6 to 14</div><b>${r.nxt.t}</b> ${vtag(r.nxt)}</div>`:''}${r.far?`<div><div class="tl">Forecast, days 15 to 30 · low confidence</div><b>${r.far.t}</b> ${vtag(r.far)}</div>`:''}</div>${d.k==='nao'&&gb.cur!=null?`<div class="ixv gb"><div><div class="tl">Greenland blocking now${gb.date?' ('+md(gb.date)+')':''}</div><b>${gbiVerdict(gb.cur).t}</b> ${vtag(gbiVerdict(gb.cur))}</div>${gb.fc!=null?`<div><div class="tl">Days 6 to 14</div><b>${gbiVerdict(gb.fc).t}</b> ${vtag(gbiVerdict(gb.fc))}</div>`:''}${gb.fc2!=null?`<div><div class="tl">Days 15 to 30 · low confidence</div><b>${gbiVerdict(gb.fc2).t}</b> ${vtag(gbiVerdict(gb.fc2))}</div>`:''}</div>`:''}${ixSpark(d,v)}${v.src?`<p class="ixk">Source: ${v.src}.</p>`:''}`:'<p class="na">Live value not available.</p>'}
+    ${r.now?`<div class="ixv">${row(`Now${v.date?' ('+md(v.date)+')':''}`,r.now)}${row('Forecast, days 6 to 14',r.nxt)}${row('Forecast, days 15 to 30 · low confidence',r.far)}</div>${extra}${ixSpark(d,v)}${v.src?`<p class="ixk">Source: ${v.src}.</p>`:''}`:'<p class="na">Live value not available.</p>'+extra}
     <dl><dt>What it is</dt><dd>${d.what}</dd><dt>How to read it</dt><dd>${d.scale}</dd><dt>Good for Jay</dt><dd><b>${d.good}.</b> ${d.why}</dd></dl></section>`;}).join('')
-  +`<section class="card notes"><h2>Using these together</h2><ul><li>They are ranked by how much they matter for Jay, most important first.</li><li>Best setup: negative EPO with positive PNA, plus a slightly negative NAO. That brings cold air, northwest flow and repeated clippers and upslope events.</li><li>Worst setup: positive EPO with negative PNA. Storms track west of Vermont and Jay gets rain or ice with a brief upslope finish.</li><li>Index forecasts are fairly reliable to about 10 days and shaky by two weeks. The days 15 to 30 figures are ensemble averages that drift toward zero, so read them for direction only.</li></ul></section>`;
+  +`<section class="card notes"><h2>Using these together</h2><ul><li>The cards are ranked by how much they matter for Jay, most important first.</li><li>Best setup: negative EPO with positive PNA, plus a moderate Greenland block. That brings cold air, northwest flow and repeated clippers and upslope events.</li><li>Worst setup: positive EPO with negative PNA. Storms track west of Vermont and Jay gets rain or ice with a brief upslope finish.</li><li>Index forecasts are fairly reliable to about 10 days and shaky by two weeks.</li></ul></section>`;
 }
 async function loadIdx(){if(!ixTried){ixTried=true;try{const r=await fetch('indices.json',{cache:'no-store'});if(r.ok)IX=await r.json();}catch(e){IX=null;}}renderOut();}
 function setView(){const o=S.view==='out';$('out').hidden=!o;$('trk').hidden=o;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.view===S.view));if(o)loadIdx();}
