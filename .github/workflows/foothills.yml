@@ -1,0 +1,36 @@
+name: Update Foothills Weather station data
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    paths: ['scripts/update_foothills.py', '.github/workflows/foothills.yml']
+permissions:
+  contents: write
+concurrency:
+  group: foothills
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pull station data
+        env:
+          AMBIENT_API_KEY: ${{ secrets.AMBIENT_API_KEY }}
+          AMBIENT_APP_KEY: ${{ secrets.AMBIENT_APP_KEY }}
+        run: python scripts/update_foothills.py
+      - name: Commit results
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add foothills.json foothills_log.txt 2>/dev/null || git add foothills_log.txt
+          git diff --cached --quiet && exit 0
+          git commit -m "Update Foothills Weather data"
+          git pull --rebase origin main
+          git push
