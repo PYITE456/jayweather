@@ -87,6 +87,7 @@ svg .o1,svg .o2,svg .o3,svg .o4,svg .o5{opacity:1}
 .rb{fill:var(--blue)}.part{fill-opacity:.45}.tile.st{cursor:default}.fhs{font-size:13.5px;margin:10px 0}#fh h3{margin:16px 0 4px}#fh h3 small{font-weight:400;color:var(--ink2)}
 .frz{stroke:rgb(var(--dn));stroke-width:1.5}
 .aspw{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-start}.rose{width:190px;height:190px;flex:none}.rose path{stroke:var(--card);stroke-width:2}.aspw>div{flex:1;min-width:240px}.aspb{font-size:16px;margin:4px 0 8px}.aspw ul{margin:6px 0;padding-left:18px;font-size:14px}.aspw li{margin:4px 0}
+.jarc{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round}.rose .jarc{stroke:var(--ink)}.jay{font-size:14.5px;margin:8px 0;padding:8px 10px;border-left:3px solid var(--ink);background:var(--bg);border-radius:4px}
 </style>
 </head>
 <body>
@@ -467,13 +468,19 @@ function aspects(){
   if(tsum!=null&&tsum<=10&&mph>=20)tips.push(`Summit high near ${tsum.toFixed(0)} °F with ${mph.toFixed(0)} mph wind: exposed upper lifts will be harsh, and wind holds are possible.`);
   const mx=Math.max(...sc),mn=Math.min(...sc),flat=mx-mn<0.8,cls=q=>flat?'ra':q>=mx-0.5&&mx>=0.6?'rv':q>=0.4?'rf':q<=mn+0.5&&mn<=-0.6?'rw':'ra';
   const pick=c=>ASP.filter((_,i)=>cls(sc[i])===c),best=pick('rv'),avoid=pick('rw'),P=(r,deg)=>[(100+r*Math.sin(deg*Math.PI/180)).toFixed(1),(100-r*Math.cos(deg*Math.PI/180)).toFixed(1)];
-  const rose=ASP.map((nm,i)=>{const g=i*45,p1=P(70,g-21),p2=P(70,g+21),pl=P(86,g);return`<path class="${cls(sc[i])}" d="M100 100 L${p1[0]} ${p1[1]} A70 70 0 0 1 ${p2[0]} ${p2[1]} Z"/><text class="ax" x="${pl[0]}" y="${(+pl[1]+4).toFixed(1)}" text-anchor="middle">${nm}</text>`;}).join('');
-  el.innerHTML=head+`<div class="aspw"><svg class="rose" viewBox="0 0 200 200" role="img" aria-label="Slope directions ranked for the day">${rose}</svg><div>
+  const rose=ASP.map((nm,i)=>{const g=i*45,p1=P(70,g-21),p2=P(70,g+21),pl=P(91,g);return`<path class="${cls(sc[i])}" d="M100 100 L${p1[0]} ${p1[1]} A70 70 0 0 1 ${p2[0]} ${p2[1]} Z"/><text class="ax" x="${pl[0]}" y="${(+pl[1]+4).toFixed(1)}" text-anchor="middle">${nm}</text>`;}).join('');
+  // Jay Peak: nearly all lift-served terrain sits on the northeast side of the ridge (north- to east-facing)
+  const J=[0,1,2],js=J.map(i=>sc[i]),jb=J[js.indexOf(Math.max(...js))],jw=J[js.indexOf(Math.min(...js))],side=cosd(45,lee);
+  const jrank=Math.max(...js)-Math.min(...js)<0.4?'There is little to choose between north-, northeast- and east-facing runs today.':`Of those, <b>${ASP[jb]}-facing runs look best</b> and ${ASP[jw]}-facing the weakest.`;
+  const jwind=mph<12?'Wind is light, so it is not a factor on Jay’s side.':side>0.5?(newSnow>=2?'Today’s wind blows over the ridge and drops snow on Jay’s side, which is the favorable setup.':'Jay’s side is sheltered from today’s wind.'):side<-0.5?(newSnow>=2?'Today’s wind blows straight onto Jay’s side and strips open trails. Glades and tree-lined runs will hold the new snow better.':'Jay’s side faces into today’s wind, so open upper trails will be exposed and wind-packed.'):'Today’s wind runs across Jay’s side, so expect uneven coverage on open trails.';
+  const a1=P(78,-22),a2=P(78,112),jarc=`<path class="jarc" d="M${a1[0]} ${a1[1]} A78 78 0 0 1 ${a2[0]} ${a2[1]}"/>`;
+  el.innerHTML=head+`<div class="aspw"><svg class="rose" viewBox="0 0 200 200" role="img" aria-label="Slope directions ranked for the day; the outer arc marks the directions Jay Peak’s trails face">${rose}${jarc}</svg><div>
     <p class="aspb">${flat||(!best.length&&!avoid.length)?'<b>No aspect clearly stands out.</b> Conditions should be similar on all slope directions.':`<b>Best:</b> ${best.length?best.join(', ')+'-facing':'none clearly'}${avoid.length?` &nbsp; <b>Avoid:</b> ${avoid.join(', ')}-facing`:''}`}</p>
     <p class="rkey"><span><i class="rv"></i>Best</span><span><i class="rf"></i>Good</span><span><i class="ra"></i>Neutral</span><span><i class="rw"></i>Avoid</span></p>
+    <p class="jay"><b>At Jay Peak:</b> nearly all lift-served terrain faces north to east (the arc on the compass). ${jrank} ${jwind}</p>
     <ul>${why.concat(tips).map(q=>`<li>${q}</li>`).join('')}</ul>
     <p class="es">Based on: ${newSnow.toFixed(1)} in of new snow (prior 24 hours plus the day), 850 mb wind ${compass(wd)} ${mph.toFixed(0)} mph, mid-mountain high ${tmid.toFixed(0)} °F${cloud!=null?`, cloud cover ${cloud.toFixed(0)}%`:''}${thawY?', thaw or rain in the prior 24 hours':''}.</p></div></div>
-  <p class="hint">A slope’s aspect is the direction it faces. This is a rule-of-thumb read of the GFS forecast for one ski day. It does not know about grooming, the existing snowpack or what the wind actually did overnight.</p>`;
+  <p class="hint">A slope’s aspect is the direction it faces. West- and south-facing terrain at Jay is mostly the backside and out of bounds. This is a rule-of-thumb read of the GFS forecast for one ski day. It does not know about grooming, the existing snowpack or what the wind actually did overnight.</p>`;
 }
 function tiles(W){
   $('tiles').innerHTML=Object.keys(W).map(k=>{
