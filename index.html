@@ -71,6 +71,14 @@ footer{font-size:12.5px;margin-top:8px}footer a{color:inherit}
 details{margin-top:6px;font-size:13.5px}summary{cursor:pointer;color:var(--ink2);padding:4px 0}
 .nbml{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
 #nbmLine{margin:8px 0 0;font-size:13.5px}
+.vw{margin-bottom:12px}
+.ix h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}.rk{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--card);font-size:13px}
+.ixv{display:flex;flex-wrap:wrap;gap:10px 28px;margin:8px 0}.ixv b{font-size:15px}
+.vt{display:inline-block;font-size:12.5px;font-weight:600;border-radius:6px;padding:1px 8px;white-space:nowrap}.vt.up{background:rgba(var(--up),.2)}.vt.dn{background:rgba(var(--dn),.2)}.vt.nu{background:var(--grid)}
+.cv .vt{font-size:17px;padding:4px 12px}.cv small{color:var(--ink2);margin-left:6px}
+.ixs{width:100%;max-width:420px;height:auto;display:block}.ixb{fill:var(--grid);opacity:.6}.ixo,.ixf{fill:none;stroke:var(--blue);stroke-width:2}.ixf{stroke-dasharray:5 4}.ixc{fill:var(--blue)}.ixk{font-size:12px;color:var(--ink2);margin:2px 0 8px}
+dl{margin:8px 0 0;font-size:14px}dt{font-weight:600;margin-top:8px}dd{margin:2px 0 0}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -82,7 +90,7 @@ const LV=[1000,925,850,700,600,500],H=3600,FRZ=new Set([56,57,66,67]);
 const V_SFC='precipitation,snowfall,rain,showers,weather_code,temperature_2m';
 const V_PRS=LV.map(l=>`temperature_${l}hPa,geopotential_height_${l}hPa`).join(',')+',relative_humidity_850hPa,relative_humidity_700hPa,wind_speed_925hPa,wind_direction_925hPa,wind_speed_850hPa,wind_direction_850hPa,freezing_level_height';
 const LOC=`latitude=${CFG.lat}&longitude=${CFG.lon}&timeformat=unixtime`;
-const S={win:'24',horizon:7,nRuns:12,cum:'s10'};
+const S={win:'24',horizon:7,nRuns:12,cum:'s10',view:'trk'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('jp2|prefs')||'{}'));}catch(e){}
 const savePrefs=()=>{try{localStorage.setItem('jp2|prefs',JSON.stringify(S));}catch(e){}};
 let D=null;
@@ -482,6 +490,9 @@ function render(){
 /* ---------- shell ---------- */
 $('app').innerHTML=`
 <header><h1>Jay Peak Run Tracker</h1><p class="sub">How each new GFS run changes the snow forecast for Jay Peak, Vermont.</p></header>
+<div class="ctl vw"><div class="seg" role="group" aria-label="View"><button data-view="trk">Storm tracker</button><button data-view="out">Long-term outlook</button></div></div>
+<div id="out" hidden></div>
+<div id="trk">
 <div class="ctl">
   <div class="seg" role="group" aria-label="Period"><button data-win="12">12 h</button><button data-win="24">24 h</button><button data-win="48">48 h</button><button data-win="st">Next storm</button><button data-win="tot">Total</button></div>
   <label>Long-range view (Total): <select id="hz"><option value="5">5 days</option><option value="7">7 days</option><option value="10">10 days</option></select></label>
@@ -520,10 +531,80 @@ $('app').innerHTML=`
   <li><b>Orographic lift alert</b> scores each of the next 48 hours on four 850 mb ingredients: wind direction (best from the northwest), wind speed, humidity and the Froude number. The level rates the best 6-hour stretch from 0 to 5. It is a rule-of-thumb index, not a calibrated probability, and it measures lift, not snowfall.</li>
   <li><b>Expect low totals.</b> The GFS grid point here sits near 1,300 ft and cannot resolve Jay's upslope snow. Read the changes between runs more than the amounts.</li>
   <li>The newest run's upper-air data can arrive a few hours after its precipitation; until then those columns show a dash.</li></ul></section>
+</div>
 <footer>Weather data from <a href="https://open-meteo.com/">Open-Meteo.com</a>: NOAA GFS, GEFS and HRRR, and ECMWF IFS. Location 44.924, −72.526. A personal project, not affiliated with Jay Peak Resort.</footer>`;
 $('hz').value=S.horizon;$('nr').value=S.nRuns;
+
+/* ---------- long-term outlook ---------- */
+const STD='Measured in standard deviations from normal. Between −0.5 and +0.5 is neutral, beyond ±1 is a clear signal, and beyond ±2 is strong.';
+// Listed in order of importance for Jay. w = weight in the conclusion; dir = sign that helps Jay.
+const IDX=[
+  {k:'epo',n:'EPO',full:'East Pacific Oscillation',w:3,dir:-1,when:'1 to 2 weeks ahead',what:'Whether a ridge or a trough sits over Alaska and the Gulf of Alaska.',scale:STD,good:'Negative',
+   why:'A negative EPO puts a ridge over Alaska that sends Arctic air into the central and eastern US, so storms reaching Jay have cold air to work with. A positive EPO floods North America with mild Pacific air, and then the other indices matter little.'},
+  {k:'pna',n:'PNA',full:'Pacific/North American pattern',w:3,dir:1,when:'1 to 2 weeks ahead',what:'The ridge-and-trough pattern across North America.',scale:STD,good:'Positive',
+   why:'A positive PNA puts a ridge in the West and a trough in the East. That sets up cold northwest flow over New England, the direction that drives Jay’s upslope snow. A negative PNA builds a ridge over the Southeast and steers storms west of Vermont, bringing rain or ice.'},
+  {k:'mjo',n:'MJO',full:'Madden-Julian Oscillation',w:2,when:'2 to 4 weeks ahead',what:'A cluster of tropical thunderstorms that circles the equator every 30 to 60 days. Its position is a phase from 1 to 8 and its strength is an amplitude.',
+   scale:'Amplitude under 1 means the signal is weak and should be ignored. Above 1 it matters and above 2 it is strong. The phase says where the storms are: 2–3 Indian Ocean, 4–5 Maritime Continent, 6–7 western Pacific, 8–1 western hemisphere.',good:'Phases 7, 8, 1 and 2 with amplitude above 1',
+   why:'Those phases tend to build a trough over the eastern US a week or two later. Phases 4 to 6 tend to bring eastern warmth. It is the only index here with real lead time.'},
+  {k:'nao',n:'NAO',full:'North Atlantic Oscillation',w:1.5,dir:-1,when:'1 to 2 weeks ahead',what:'The pressure difference between Iceland and the Azores, which shows whether high pressure is blocking the flow near Greenland.',scale:STD,good:'Slightly negative, about −0.3 to −1.5',
+   why:'A negative NAO slows storms down and holds cold air over the Northeast. Strongly negative can push the storm track south of Vermont, and Jay’s clipper and upslope snow does not depend on it, so it ranks below EPO and PNA.'},
+  {k:'ao',n:'AO',full:'Arctic Oscillation',w:1,dir:-1,when:'1 to 2 weeks ahead',what:'How tightly the jet stream holds cold air over the Arctic.',scale:STD,good:'Negative',
+   why:'A negative AO means a weaker, wavier jet that lets Arctic air spill south. For Jay it mostly confirms what EPO and NAO already show.'},
+  {k:'wpo',n:'WPO',full:'West Pacific Oscillation',w:1,dir:-1,when:'2 weeks ahead',what:'The same ridge-or-trough question as EPO, further west near the Bering Sea and Kamchatka.',scale:STD,good:'Negative',
+   why:'A negative WPO feeds cold air toward North America and often comes before a negative EPO. Treat it as an early hint, not a signal by itself.'},
+  {k:'strat',n:'Stratospheric warming',full:'Polar vortex wind at 10 hPa, 60°N',w:0.5,when:'2 to 6 weeks ahead',what:'The strength of the west-to-east wind circling the pole about 30 km up. A sudden stratospheric warming is when that wind collapses or reverses.',
+   scale:'Measured in metres per second. Around 20 to 50 in midwinter is a healthy vortex, under 10 is weak, and below zero is a major warming.',good:'Weak or reversed',
+   why:'A collapsed vortex often leads to a negative AO and NAO and cold outbreaks 2 to 6 weeks later, but the cold sometimes goes to Europe or Asia. It is rare and the least reliable signal for Jay.'}];
+let IX=null,ixTried=false;
+const sgn=v=>Math.abs(v)<0.05?'0.0':(v>0?'+':'−')+Math.abs(v).toFixed(1);
+function verdict(d,v){ // v: number, or {phase,amp} for MJO. s: 1 helps Jay, -1 hurts, 0 neutral
+  if(v==null)return null;
+  if(d.k==='mjo'){if(v.amp<1)return{s:0,t:`Weak (amplitude ${v.amp.toFixed(1)}), no signal`};const g=[7,8,1,2].includes(v.phase),b=[4,5,6].includes(v.phase);return{s:g?1:b?-1:0,t:`Phase ${v.phase}, amplitude ${v.amp.toFixed(1)}`};}
+  if(d.k==='strat')return v<0?{s:1,t:`${v.toFixed(0)} m/s, major warming under way`}:v<10?{s:1,t:`${v.toFixed(0)} m/s, weak vortex`}:{s:0,t:`${v.toFixed(0)} m/s, vortex intact, no signal`};
+  if(d.k==='nao')return v<-1.5?{s:0,t:`${sgn(v)}, strongly negative: cold, but storms may track south`}:v<=-0.3?{s:1,t:`${sgn(v)}, modestly negative`}:v>=0.5?{s:-1,t:`${sgn(v)}, positive`}:{s:0,t:`${sgn(v)}, neutral`};
+  const x=v*d.dir;return{s:x>=0.5?1:x<=-0.5?-1:0,t:`${sgn(v)}, ${Math.abs(v)<0.5?'neutral':(Math.abs(v)>=2?'strongly ':Math.abs(v)>=1?'clearly ':'slightly ')+(v>0?'positive':'negative')}`};
+}
+const VT={'1':['▲','Favorable for Jay','up'],'0':['●','Neutral','nu'],'-1':['▼','Unfavorable for Jay','dn']};
+const vtag=o=>o?`<span class="vt ${VT[o.s][2]}">${VT[o.s][0]} ${VT[o.s][1]}</span>`:'';
+function ixVals(d){ // current value and the average forecast for days 6 to 14
+  const x=IX&&IX.idx&&IX.idx[d.k];if(!x||!x.obs||!x.obs.length)return{};
+  const last=x.obs[x.obs.length-1],t0=Date.parse(last[0]),mjo=d.k==='mjo';
+  const cur=mjo?{phase:last[3],amp:last[4]}:last[1];let fc=null;
+  if(x.fc&&x.fc.length){const w=x.fc.filter(r=>{const dd=(Date.parse(r[0])-t0)/864e5;return dd>=6&&dd<=14;});
+    if(w.length)if(mjo){const a=w.reduce((q,r)=>q+r[1],0)/w.length,b=w.reduce((q,r)=>q+r[2],0)/w.length,ang=(Math.atan2(b,a)*180/Math.PI+360)%360;fc={amp:Math.hypot(a,b),phase:[5,6,7,8,1,2,3,4][Math.floor(ang/45)%8]};}
+      else fc=w.reduce((q,r)=>q+r[1],0)/w.length;}
+  return{cur,fc,date:last[0],obs:x.obs,fcs:x.fc||[]};
+}
+function ixSpark(d,v){
+  if(!v.obs||d.k==='mjo')return'';const o=v.obs.slice(-30),f=v.fcs.slice(0,16),all=o.concat(f).map(r=>r[1]),st=d.k==='strat';
+  const lo=st?Math.min(-10,...all):-3,hi=st?Math.max(60,...all):3,Wd=320,Ht=74,n=o.length+f.length,x=i=>4+i*(Wd-8)/Math.max(1,n-1),y=q=>6+(hi-Math.max(lo,Math.min(hi,q)))/(hi-lo)*(Ht-12);
+  const pl=(arr,off)=>arr.map((r,i)=>x(i+off).toFixed(1)+','+y(r[1]).toFixed(1)).join(' ');
+  return`<svg class="ixs" viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="${d.n}: last 30 days and forecast">${st?'':`<rect class="ixb" x="4" width="${Wd-8}" y="${y(0.5).toFixed(1)}" height="${(y(-0.5)-y(0.5)).toFixed(1)}"/>`}<line class="grid" x1="4" x2="${Wd-4}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/><polyline class="ixo" points="${pl(o,0)}"/>${f.length?`<polyline class="ixf" points="${x(o.length-1).toFixed(1)},${y(o[o.length-1][1]).toFixed(1)} ${pl(f,o.length)}"/>`:''}<circle class="ixc" cx="${x(o.length-1).toFixed(1)}" cy="${y(o[o.length-1][1]).toFixed(1)}" r="3.5"/></svg><p class="ixk">Last 30 days (solid)${f.length?', forecast (dashed)':''}${st?'':'; shaded band is neutral'}</p>`;
+}
+function renderOut(){
+  const rows=IDX.map(d=>{const v=ixVals(d);return{d,v,now:verdict(d,v.cur),nxt:verdict(d,v.fc)};}),have=rows.filter(r=>r.now);
+  let concl;
+  if(!have.length)concl=`<p><b>Live index values are not connected yet.</b> The cards below explain each index, how to read its scale and what Jay wants from it, in order of importance.</p>`;
+  else{
+    let sc=0,mx=0;const use=r=>r.nxt||r.now;have.forEach(r=>{sc+=r.d.w*use(r).s;mx+=r.d.w;});
+    const ratio=sc/mx,head=ratio>0.33?['Favorable','up','▲']:ratio<-0.33?['Unfavorable','dn','▼']:['Mixed','nu','●'],lst=q=>have.filter(r=>use(r).s===q).map(r=>r.d.n);
+    const f=lst(1),u=lst(-1),z=lst(0),top=have.slice(0,2).map(r=>`${r.d.n} is ${use(r).s>0?'helping':use(r).s<0?'hurting':'neutral'}`).join(' and ');
+    concl=`<p class="cv"><span class="vt ${head[1]}">${head[2]} ${head[0]} for Jay</span> <small>pattern lean for roughly the next two weeks</small></p>
+    <ul><li>The two that matter most: ${top}.</li><li>${f.length?'Working for Jay: '+f.join(', ')+'.':'Nothing is clearly working for Jay.'} ${u.length?'Working against: '+u.join(', ')+'.':'Nothing is clearly working against.'}</li>${z.length?`<li>Neutral or no signal: ${z.join(', ')}.</li>`:''}</ul>
+    <p class="hint">This is a lean in the odds, not a snowfall forecast. Inside 7 days use the storm tracker. Index data updated ${IX.updated?fFull.format(Date.parse(IX.updated))+' ET':'recently'}${have.length<IDX.length?'; not available: '+rows.filter(r=>!r.now).map(r=>r.d.n).join(', '):''}.</p>`;
+  }
+  $('out').innerHTML=`<section class="card notes"><h2>Conclusion</h2>${concl}</section>`+rows.map((r,i)=>{const d=r.d,v=r.v;
+    return`<section class="card ix"><h2><span class="rk">${i+1}</span>${d.n} <small>${d.full} · matters ${d.when}</small></h2>
+    ${r.now?`<div class="ixv"><div><div class="tl">Now${v.date?' ('+v.date.slice(5)+')':''}</div><b>${r.now.t}</b> ${vtag(r.now)}</div>${r.nxt?`<div><div class="tl">Forecast, days 6 to 14</div><b>${r.nxt.t}</b> ${vtag(r.nxt)}</div>`:''}</div>${ixSpark(d,v)}`:'<p class="na">Live value not available.</p>'}
+    <dl><dt>What it is</dt><dd>${d.what}</dd><dt>How to read it</dt><dd>${d.scale}</dd><dt>Good for Jay</dt><dd><b>${d.good}.</b> ${d.why}</dd></dl></section>`;}).join('')
+  +`<section class="card notes"><h2>Using these together</h2><ul><li>They are ranked by how much they matter for Jay, most important first.</li><li>Best setup: negative EPO with positive PNA, plus a slightly negative NAO. That brings cold air, northwest flow and repeated clippers and upslope events.</li><li>Worst setup: positive EPO with negative PNA. Storms track west of Vermont and Jay gets rain or ice with a brief upslope finish.</li><li>Index forecasts are fairly reliable to about 10 days and shaky by two weeks.</li></ul></section>`;
+}
+async function loadIdx(){if(!ixTried){ixTried=true;try{const r=await fetch('indices.json',{cache:'no-store'});if(r.ok)IX=await r.json();}catch(e){IX=null;}}renderOut();}
+function setView(){const o=S.view==='out';$('out').hidden=!o;$('trk').hidden=o;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.view===S.view));if(o)loadIdx();}
+setView();
 document.addEventListener('click',e=>{
-  const w=e.target.closest('[data-win]'),c=e.target.closest('[data-cum]');
+  const w=e.target.closest('[data-win]'),c=e.target.closest('[data-cum]'),vw=e.target.closest('[data-view]');
+  if(vw){S.view=vw.dataset.view;savePrefs();setView();return;}
   if(w){S.win=w.dataset.win;savePrefs();render();}
   else if(c){S.cum=c.dataset.cum;savePrefs();render();}
   else if(e.target.id==='rf')load();
