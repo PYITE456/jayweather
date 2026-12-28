@@ -86,6 +86,7 @@ svg .o1,svg .o2,svg .o3,svg .o4,svg .o5{opacity:1}
 .oc h3{font-size:14.5px;margin:12px 0 4px}.oc h3.sh{font-size:16px;margin-top:18px;padding-top:12px;border-top:1px solid var(--grid)}.oc p{font-size:14.5px;margin:6px 0}.oc ul{font-size:14.5px}.oc h3 .vt{font-size:12px;margin-left:4px;font-weight:600;text-transform:capitalize}
 .rb{fill:var(--blue)}.part{fill-opacity:.45}.tile.st{cursor:default}.fhs{font-size:13.5px;margin:10px 0}#fh h3{margin:16px 0 4px}#fh h3 small{font-weight:400;color:var(--ink2)}
 .frz{stroke:rgb(var(--dn));stroke-width:1.5}
+.aspw{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-start}.rose{width:190px;height:190px;flex:none}.rose path{stroke:var(--card);stroke-width:2}.aspw>div{flex:1;min-width:240px}.aspb{font-size:16px;margin:4px 0 8px}.aspw ul{margin:6px 0;padding-left:18px;font-size:14px}.aspw li{margin:4px 0}
 </style>
 </head>
 <body>
@@ -94,7 +95,7 @@ svg .o1,svg .o2,svg .o3,svg .o4,svg .o5{opacity:1}
 'use strict';
 const CFG={lat:44.924,lon:-72.526,tz:'America/New_York',elevFt:[1600,2500,3900],barrierDir:295,mtnH:900};
 const LV=[1000,925,850,700,600,500],H=3600,FRZ=new Set([56,57,66,67]);
-const V_SFC='precipitation,snowfall,rain,showers,weather_code,temperature_2m';
+const V_SFC='precipitation,snowfall,rain,showers,weather_code,temperature_2m,cloud_cover';
 const V_PRS=LV.map(l=>`temperature_${l}hPa,geopotential_height_${l}hPa`).join(',')+',relative_humidity_850hPa,relative_humidity_700hPa,wind_speed_925hPa,wind_direction_925hPa,wind_speed_850hPa,wind_direction_850hPa,freezing_level_height';
 const LOC=`latitude=${CFG.lat}&longitude=${CFG.lon}&timeformat=unixtime`;
 const S={win:'24',horizon:7,nRuns:12,cum:'s10',view:'trk',fh:30};
@@ -134,7 +135,7 @@ async function getEns(model){
 function build(label,runMs,sfc,prs){
   const h=sfc.h,t=h.time,n=t.length,pi=new Map();
   if(prs)prs.h.time.forEach((x,i)=>pi.set(x,i));
-  const R={label,run:runMs,t,elev:sfc.elev,qpf:[],swe:[],rain:[],frz:[],t2:h.temperature_2m,p:prs?prs.h:null,pi,hasP:false};
+  const R={label,run:runMs,t,elev:sfc.elev,qpf:[],swe:[],rain:[],frz:[],t2:h.temperature_2m,cloud:h.cloud_cover||[],p:prs?prs.h:null,pi,hasP:false};
   for(let i=0;i<n;i++){
     const p=h.precipitation[i],s=h.snowfall[i];
     if(p==null){R.qpf.push(t[i]<=runMs/1e3?0:null);R.swe.push(0);R.rain.push(0);R.frz.push(0);continue;}
@@ -436,6 +437,44 @@ function ratioCard(w){
     hit.addEventListener('pointermove',mv);hit.addEventListener('pointerdown',mv);hit.addEventListener('pointerleave',()=>{tip.hidden=true;});
   });
 }
+// ----- best aspects to ski: rule-of-thumb ranking of the eight slope directions for one ski day -----
+const ASP=['N','NE','E','SE','S','SW','W','NW'];
+function aspects(){
+  const el=$('asp'),n=D.now;let t9=null;
+  for(let t=n-16*H;t<=n+40*H;t+=H)if(lhour(t*1e3)===9&&t+7*H-Math.max(t,n)>=2*H){t9=t;break;}
+  const a=Math.max(t9,n),b=t9+7*H,R0=D.gfs[0],Rb=D.gfs.find(R=>R.hasP&&R.run/1e3<=a)||D.gfs.find(R=>R.hasP),Rp=D.gfs.find(R=>R.run/1e3<=a-24*H);
+  const x=agg(R0,a,b),xp=Rb?agg(Rb,a,b):null,pr=Rp?agg(Rp,a-24*H,a):null,head=`<h2>Best aspects to ski <small>${fDay.format(t9*1e3)}, ${fHr.format(a*1e3).replace(/^\w+ /,'')} to 4 PM</small></h2>`;
+  if(!x||!xp||!xp.wind||!xp.T[1]){el.innerHTML=head+'<p class="na">Not enough forecast data for this ski day yet.</p>';return;}
+  let cs=0,cn=0;for(let i=0;i<R0.t.length;i++)if(R0.t[i]>a&&R0.t[i]<=b&&R0.cloud[i]!=null){cs+=R0.cloud[i];cn++;}
+  const cloud=cn?cs/cn:null,sunny=cloud!=null&&cloud<40,cloudy=cloud==null?false:cloud>=75,mo=new Date(t9*1e3).getUTCMonth(),sun=[0.3,0.6,0.9,1,1,1,1,1,1,0.6,0.3,0.3][mo];
+  const newSnow=x.s10+(pr?pr.s10:0),wd=xp.wind.dir,mph=xp.wind.mph,tmid=xp.T[1].mx,tsum=xp.T[2]?xp.T[2].mx:null,thawY=!!pr&&((pr.T[1]&&pr.T[1].mx>=34)||pr.rain>0.05);
+  const sc=ASP.map(()=>0),why=[],tips=[],cosd=(p,q)=>Math.cos((p-q)*Math.PI/180),each=f=>ASP.forEach((_,i)=>{sc[i]+=f(i*45);});
+  const lee=(wd+180)%360;
+  if(newSnow>=2&&mph>=12){each(g=>2*cosd(g,lee));why.push(`Wind from the ${compass(wd)} at ${mph.toFixed(0)} mph is moving the ${newSnow.toFixed(0)} in of new snow onto ${compass(lee)}-facing slopes and stripping ${compass(wd)}-facing ones.`);}
+  else if(mph>=25){each(g=>cosd(g,lee));why.push(`Wind from the ${compass(wd)} at ${mph.toFixed(0)} mph: ${compass(lee)}-facing slopes are sheltered and ${compass(wd)}-facing ones are exposed and wind-packed.`);}
+  if(tmid>=34){
+    if(newSnow>=2){each(g=>-1.5*(sunny?1:0.6)*cosd(g,180));why.push(`Mid-mountain reaches ${tmid.toFixed(0)} °F. New snow turns heavy fastest on south-facing slopes, so north-facing slopes hold it best.`);}
+    else if(sun>=0.6&&!cloudy){each(g=>1.5*cosd(g,180));why.push(`Mid-mountain reaches ${tmid.toFixed(0)} °F with sun. South-facing slopes soften into the best surface while north-facing stays firm.`);tips.push('Follow the sun: east-facing in the morning, south-facing at midday, west-facing in the afternoon.');}
+    else{each(g=>0.5*cosd(g,180));why.push(`Mid-mountain reaches ${tmid.toFixed(0)} °F, so the surface softens on every aspect, a little sooner on south-facing slopes.`);}
+  }else if(thawY&&newSnow<1){
+    if(!cloudy&&tmid>=24&&sun>=0.6){each(g=>1.2*sun*cosd(g,180));why.push(`The snow refroze after yesterday’s thaw. It is firm everywhere, and only sun-facing slopes have a chance to soften by midday.`);}
+    else{each(g=>0.3*cosd(g,180));why.push(`The snow refroze after yesterday’s thaw and it stays cold${cloudy?' and cloudy':''}, so every aspect is firm. Groomed runs will ski best.`);}
+  }else if(newSnow>=2){each(g=>-0.8*sun*(sunny?1:0.4)*cosd(g,180));why.push(`It stays cold (mid-mountain high ${tmid.toFixed(0)} °F), so the new snow stays dry on every aspect${sun>=0.6?', lightest on shaded north- and east-facing slopes':''}.`);}
+  else if(sunny){each(g=>0.5*cosd(g,180));why.push(`Cold and clear with no new snow: the surface is similar on every aspect, and sun-facing slopes are simply more comfortable.`);}
+  else why.push(`Cold with no new snow and little sun: no aspect has an edge from temperature.`);
+  if(x.rain>0.1)tips.push(`About ${x.rain.toFixed(2)} in of rain is forecast during the day, which affects every aspect.`);
+  if(cloudy||x.s10>=1)tips.push('Expect flat light. Tree-lined runs are easier to read than open ones.');
+  if(tsum!=null&&tsum<=10&&mph>=20)tips.push(`Summit high near ${tsum.toFixed(0)} °F with ${mph.toFixed(0)} mph wind: exposed upper lifts will be harsh, and wind holds are possible.`);
+  const mx=Math.max(...sc),mn=Math.min(...sc),flat=mx-mn<0.8,cls=q=>flat?'ra':q>=mx-0.5&&mx>=0.6?'rv':q>=0.4?'rf':q<=mn+0.5&&mn<=-0.6?'rw':'ra';
+  const pick=c=>ASP.filter((_,i)=>cls(sc[i])===c),best=pick('rv'),avoid=pick('rw'),P=(r,deg)=>[(100+r*Math.sin(deg*Math.PI/180)).toFixed(1),(100-r*Math.cos(deg*Math.PI/180)).toFixed(1)];
+  const rose=ASP.map((nm,i)=>{const g=i*45,p1=P(70,g-21),p2=P(70,g+21),pl=P(86,g);return`<path class="${cls(sc[i])}" d="M100 100 L${p1[0]} ${p1[1]} A70 70 0 0 1 ${p2[0]} ${p2[1]} Z"/><text class="ax" x="${pl[0]}" y="${(+pl[1]+4).toFixed(1)}" text-anchor="middle">${nm}</text>`;}).join('');
+  el.innerHTML=head+`<div class="aspw"><svg class="rose" viewBox="0 0 200 200" role="img" aria-label="Slope directions ranked for the day">${rose}</svg><div>
+    <p class="aspb">${flat||(!best.length&&!avoid.length)?'<b>No aspect clearly stands out.</b> Conditions should be similar on all slope directions.':`<b>Best:</b> ${best.length?best.join(', ')+'-facing':'none clearly'}${avoid.length?` &nbsp; <b>Avoid:</b> ${avoid.join(', ')}-facing`:''}`}</p>
+    <p class="rkey"><span><i class="rv"></i>Best</span><span><i class="rf"></i>Good</span><span><i class="ra"></i>Neutral</span><span><i class="rw"></i>Avoid</span></p>
+    <ul>${why.concat(tips).map(q=>`<li>${q}</li>`).join('')}</ul>
+    <p class="es">Based on: ${newSnow.toFixed(1)} in of new snow (prior 24 hours plus the day), 850 mb wind ${compass(wd)} ${mph.toFixed(0)} mph, mid-mountain high ${tmid.toFixed(0)} °F${cloud!=null?`, cloud cover ${cloud.toFixed(0)}%`:''}${thawY?', thaw or rain in the prior 24 hours':''}.</p></div></div>
+  <p class="hint">A slope’s aspect is the direction it faces. This is a rule-of-thumb read of the GFS forecast for one ski day. It does not know about grooming, the existing snowpack or what the wind actually did overnight.</p>`;
+}
 function tiles(W){
   $('tiles').innerHTML=Object.keys(W).map(k=>{
     const[a,b,l]=W[k],A=D.gfs.map(R=>agg(R,a,b)),c=A[0],p=A[1],vals=A.filter(Boolean).map(x=>x.s10),e=ensAgg(D.gefs,a,b),es=e&&e.map(x=>x.s10);
@@ -501,7 +540,7 @@ function render(){
   $('status').innerHTML=`Updated ${fFull.format(D.loaded)} ET · latest GFS run <b class="runb">${runLabel(D.gfs[0].run)}</b> · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET${noSt?` · no storm of an inch or more in the next ${S.horizon} days, so showing 48 hours`:''}`;
   {const R0=D.gfs[0];$('runTop').innerHTML=`Latest GFS run: <b>${runLabel(R0.run)}</b> <span>${fHr.format(R0.run)} ET · ${Math.round((D.loaded-R0.run)/36e5)} hours old${R0.hasP?'':' · upper-air data still arriving'} · page updated ${fFull.format(D.loaded)} ET</span>`;}
   $('winT').textContent=w[2];$('cumT').textContent=W.tot[2];$('timT').textContent=W.tot[2];$('othT').textContent=w[2];
-  trends(W);tiles(W);table(A);cumChart(W.tot);ratioCard(W.tot);oroChart(W.tot);ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
+  trends(W);tiles(W);table(A);cumChart(W.tot);ratioCard(W.tot);oroChart(W.tot);aspects();ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
   document.querySelectorAll('.seg [data-win]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.win===S.win));
   document.querySelectorAll('[data-cum]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cum===S.cum));
 }
@@ -533,6 +572,7 @@ $('app').innerHTML=`
   <p class="hint">One line per GFS run, in inches accumulated from now. The thick line is the newest run and lines fade with age. Lines that sit close together mean the runs agree. Kuchera needs upper-air data, so the newest run can be missing from that view for a few hours.</p></section>
 <section id="ratio" class="card"></section>
 <section id="oroT" class="card"></section>
+<section id="asp" class="card"></section>
 <section class="card"><h2>Ensemble spread <small id="ensT"></small></h2><div id="ens" class="ensg"></div>
   <p class="hint">Each thin tick is one ensemble member, the box is the middle half, the heavy tick is the median, and the triangle is the latest GFS run. A run-to-run change smaller than the box is mostly noise.</p></section>
 <section class="card"><h2>Other models <small id="othT"></small></h2><div class="scroll"><table id="others"></table></div>
