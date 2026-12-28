@@ -9,7 +9,7 @@ import csv, io, json, math, os, time, datetime as dt, urllib.request
 
 UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36'}
 LOG = []
-CLIM = 'clim_z500_v2.json'
+CLIM = 'clim_z500_v3.json'
 # Sample points (all on the 2.5 degree reanalysis grid). Index = south box mean minus north box mean.
 BOX = {'epo': {'lon': [-160, -155, -150, -145, -140, -135, -130, -125], 's': [20, 25, 30, 35], 'n': [55, 60, 65]},
        'wpo': {'lon': [140, 150, 160, 170, 180, -170, -160, -150], 's': [25, 30, 35, 40], 'n': [60, 65, 70]},
@@ -97,9 +97,9 @@ def build_clim():
     import netCDF4
     base = 'https://downloads.psl.noaa.gov/Datasets/ncep.reanalysis.derived/pressure/'
     path, used = '/tmp/ltm.nc', None
-    for name in ['hgt.day.1991-2020.ltm.nc', 'hgt.day.ltm.1991-2020.nc', 'hgt.day.1981-2010.ltm.nc', 'hgt.day.ltm.nc']:
+    for name in ['hgt.day.ltm.1991-2020.nc']:  # the 1991-2020 normal only; an older normal would bias every value
         try:
-            data = get(base + name, timeout=600, tries=1)
+            data = get(base + name, timeout=600, tries=4)
             if len(data) > 1_000_000:
                 open(path, 'wb').write(data)
                 used = name
