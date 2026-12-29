@@ -289,6 +289,19 @@ function cumSeries(R,a,b,m){
   return out;
 }
 
+/* ---------- newest run straight from NOAA (published by the repo's gfs_live job to the live-data branch) ---------- */
+let LIVE=null;
+const liveKey=()=>LIVE&&LIVE.runs&&LIVE.runs[0]?LIVE.runs[0].run+':'+LIVE.runs[0].fh:'';
+async function getLive(){try{const r=await fetch('https://raw.githubusercontent.com/PYITE456/jayweather/live-data/gfs_live.json',{cache:'no-store'});if(r.ok)LIVE=await r.json();}catch(e){}}
+const liveRun=x=>{const o={elev:x.elevation,h:x.hourly},R=build('GFS',x.run,o,o);R.live=true;R.fh=x.fh;return R;};
+function mergeLive(){ // put NOAA's copy on top when it is newer or more complete than Open-Meteo's
+  D.gfs=D.om.slice();D.cmp0=null;
+  const L=LIVE&&LIVE.runs&&LIVE.runs[0],top=D.om[0];if(!L||!L.hourly||!L.hourly.time||L.hourly.time.length<13)return;
+  if(!(L.run>top.run||(L.run===top.run&&(!top.hasP||top.got<300)&&L.hourly.time.length-1>top.got)))return;
+  D.gfs=[liveRun(L)].concat(D.om.filter(x=>x.run<L.run)).slice(0,S.nRuns);
+  const P=LIVE.runs[1];if(P&&P.hourly&&D.gfs[1]&&P.run===D.gfs[1].run)D.cmp0=liveRun(P); // like-for-like prior run for the change figures
+}
+
 /* ---------- loading ---------- */
 async function pool(items,fn,c=4){const out=new Array(items.length);let n=0;await Promise.all(Array.from({length:c},async()=>{while(n<items.length){const i=n++;out[i]=await fn(items[i],i);}}));return out;}
 async function firstRun(cands,fn){for(const r of cands){try{const x=await fn(r);if(x)return x;}catch(e){}}return null;}
@@ -309,8 +322,9 @@ async function load(){
       firstRun(c6,async r=>{const s=await getRun('ncep_hrrr_conus',r,V_SFC+','+V_PRS,49);return build('HRRR 3 km',r,s,s);}),
       getEns('gfs_seamless').catch(()=>null),getEns('ecmwf_ifs025').catch(()=>null),
       firstRun(c6,async r=>{const x=await getRun('ncep_nbm_conus',r,'precipitation,snowfall,temperature_2m',264);return{run:r,elev:x.elev,t:x.h.time,p:x.h.precipitation.map((v,i)=>v==null&&i===0?0:v),s:x.h.snowfall.map((v,i)=>v==null&&i===0?0:v),t2:x.h.temperature_2m};})]);
-    D={now,gfs,others:[ec,hr].filter(Boolean),gefs,eens,nbm,loaded:Date.now()};
-    render();
+    await getLive();
+    D={now,om:gfs,gfs,others:[ec,hr].filter(Boolean),gefs,eens,nbm,loaded:Date.now()};
+    mergeLive();render();
   }catch(e){$('status').textContent='Could not load data: '+e.message;}
   document.body.classList.remove('busy');
 }
@@ -385,7 +399,7 @@ function trends(W){
     if(sp>=Math.max(3,0.4*mx))out.push({p:4+Math.min(3,sp/8),t:`The ${hd} snow total has ranged from ${n1(mn)} to ${n1(mx)} in over the last ${vt.length} runs, so it is not settled.`});
     else if(mx>=3)out.push({p:2.5,t:`Runs are steady: the ${hd} snow total has stayed between ${n1(mn)} and ${n1(mx)} in over the last ${vt.length} runs.`});
   }
-  const c=A48[0],p=A48[1];
+  const c=A48[0],p=D.cmp0?agg(D.cmp0,w48[0],w48[1]):A48[1];
   if(c&&p&&Math.abs(c.s10-p.s10)>=1){const d=c.s10-p.s10;out.push({p:4+Math.min(3,Math.abs(d)/3),t:`The newest run ${d>0?'added':'cut'} ${n1(Math.abs(d))} in ${d>0?'to':'from'} the 48-hour snow total, now ${n1(c.s10)} in.`});}
   const e=c&&ensAgg(D.gefs,w48[0],w48[1]);
   if(e){const v=e.map(x=>x.s10),lo=pct(v,.1),hi=pct(v,.9);if(c.s10>hi+1||c.s10<lo-1)out.push({p:5.5,t:`The newest GFS run has ${n1(c.s10)} in over 48 hours, ${c.s10>hi?'above':'below'} the GEFS 10–90% range of ${n1(lo)} to ${n1(hi)} in, so treat it as an outlier.`});}
@@ -486,12 +500,13 @@ function aspects(){
 }
 function tiles(W){
   $('tiles').innerHTML=Object.keys(W).map(k=>{
-    const[a,b,l]=W[k],A=D.gfs.map(R=>agg(R,a,b)),c=A[0],p=A[1],vals=A.filter(Boolean).map(x=>x.s10),e=ensAgg(D.gefs,a,b),es=e&&e.map(x=>x.s10);
+    const[a,b,l]=W[k],A=D.gfs.map(R=>agg(R,a,b)),c=A[0],p=D.cmp0?agg(D.cmp0,a,b):A[1],vals=A.filter(Boolean).map(x=>x.s10),e=ensAgg(D.gefs,a,b),es=e&&e.map(x=>x.s10);
     return`<button class="tile" data-win="${k}" aria-pressed="${k===S.win}"><span class="tl">10:1 snow, ${k==='st'?'next storm':l}${k==='tot'?' <span class="tag">long-range view</span>':''}</span><span class="tv">${c?f(c.s10):'—'}<small>in</small></span><span class="td">${c&&p?dTxt(c.s10-p.s10,1)+' vs prior run':'&nbsp;'}</span>${spark(A.map(x=>x?x.s10:null).reverse())}<span class="ts">Kuchera ${c?f(c.sK):'—'} in · QPF ${c?f(c.qpf,2):'—'} in</span><span class="ts">Last ${vals.length} runs: ${vals.length?f(Math.min(...vals))+' to '+f(Math.max(...vals)):'—'} in</span><span class="ts">GEFS 10–90%: ${es?f(pct(es,.1))+' to '+f(pct(es,.9)):'—'} in</span></button>`;
   }).join('');
 }
-function table(A){
-  $('runs').innerHTML=headRow('GFS run')+'<tbody>'+D.gfs.map((R,i)=>`<tr><th>${runLabel(R.run)}<small>${fHr.format(R.run)} ET · ${Math.round((D.loaded-R.run)/36e5)} h old${R.got<300?' · still arriving':''}${R.hasP?'':' · upper-air pending'}</small></th>${COLS.map(c=>cell(c,A[i],A[i+1],i<A.length-1)).join('')}</tr>`).join('')+'</tbody>';
+function table(A,w){
+  $('runs').innerHTML=headRow('GFS run')+'<tbody>'+D.gfs.map((R,i)=>`<tr><th>${runLabel(R.run)}<small>${fHr.format(R.run)} ET · ${Math.round((D.loaded-R.run)/36e5)} h old${R.live?` · direct from NOAA${R.fh<384?', '+R.fh+' of 384 hours so far':''}`:(R.got<300?' · still arriving':'')+(R.hasP?'':' · upper-air pending')}</small></th>${COLS.map(c=>cell(c,A[i],i===0&&D.cmp0?agg(D.cmp0,w[0],w[1]):A[i+1],i<A.length-1)).join('')}</tr>`).join('')+'</tbody>';
+  $('liveNote').hidden=!D.gfs[0].live;
 }
 function cumChart(w){
   const a=w[0],b=w[1],m=S.cum,dec=m==='qpf'?2:1,ser=D.gfs.map(R=>cumSeries(R,a,b,m)),mx=Math.max(m==='qpf'?0.1:0.5,...ser.flat().map(p=>p[1]));
@@ -547,9 +562,9 @@ function render(){
   if(!D)return;
   const W=windows(),noSt=S.win==='st'&&!W.st,w=W[S.win]||W['48'],A=D.gfs.map(R=>agg(R,w[0],w[1]));
   $('status').innerHTML=`Updated ${fFull.format(D.loaded)} ET · latest GFS run <b class="runb">${runLabel(D.gfs[0].run)}</b> · selected period ${fFull.format(w[0]*1e3)} to ${fFull.format(w[1]*1e3)} ET${noSt?` · no storm of an inch or more in the next ${S.horizon} days, so showing 48 hours`:''}`;
-  {const R0=D.gfs[0];$('runTop').innerHTML=`Latest GFS run: <b>${runLabel(R0.run)}</b> <span>${fHr.format(R0.run)} ET · ${Math.round((D.loaded-R0.run)/36e5)} hours old${R0.hasP?'':' · upper-air data still arriving'} · page updated ${fFull.format(D.loaded)} ET · checks for a new run every 5 minutes</span>`;}
+  {const R0=D.gfs[0];$('runTop').innerHTML=`Latest GFS run: <b>${runLabel(R0.run)}</b> <span>${fHr.format(R0.run)} ET · ${Math.round((D.loaded-R0.run)/36e5)} hours old${R0.live?` · direct from NOAA${R0.fh<384?', '+R0.fh+' of 384 hours in':''}`:R0.hasP?'':' · upper-air data still arriving'} · page updated ${fFull.format(D.loaded)} ET · checks for a new run every 5 minutes</span>`;}
   $('winT').textContent=w[2];$('cumT').textContent=W.tot[2];$('timT').textContent=W.tot[2];$('othT').textContent=w[2];
-  trends(W);tiles(W);table(A);cumChart(W.tot);ratioCard(W.tot);oroChart(W.tot);aspects();ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
+  trends(W);tiles(W);table(A,w);cumChart(W.tot);ratioCard(W.tot);oroChart(W.tot);aspects();ens(w[0],w[1],A[0],w[2]);others(w[0],w[1]);nbmLine(w[0],w[1]);timing(W.tot);
   document.querySelectorAll('.seg [data-win]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.win===S.win));
   document.querySelectorAll('[data-cum]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cum===S.cum));
 }
@@ -574,7 +589,8 @@ $('app').innerHTML=`
 <section id="tiles" class="tiles"></section>
 <section class="card"><h2>Run-to-run changes <small id="winT"></small></h2>
   <p class="hint">Newest run on top. The small line under each number is the change from the run before it. Blue shading means snowier, colder or wetter than the prior run; red means the opposite.</p>
-  <div class="scroll"><table id="runs"></table></div></section>
+  <div class="scroll"><table id="runs"></table></div>
+  <p id="liveNote" class="hint" hidden>The newest run comes straight from NOAA’s 0.25° grid, ahead of the usual source. Its change figures compare it with NOAA’s copy of the prior run, so they are like for like. When the usual source catches up the row switches over and its values can shift slightly.</p></section>
 <section class="card"><h2>Accumulation by run <small id="cumT"></small> <span class="tag">long-range view</span></h2>
   <div class="ctl"><div class="seg" role="group" aria-label="Measure"><button data-cum="s10">Snow 10:1</button><button data-cum="sK">Snow Kuchera</button><button data-cum="qpf">QPF</button></div></div>
   <div id="cum" class="chart"></div>
@@ -608,7 +624,8 @@ $('hz').value=S.horizon;$('nr').value=S.nRuns;
 /* ---------- pick up new runs without a manual refresh ---------- */
 async function checkNew(){
   if(!D||document.visibilityState!=='visible'||S.view!=='trk'||document.body.classList.contains('busy'))return;
-  const top=D.gfs[0],cyc=Math.floor(Date.now()/(6*H*1e3))*6*H*1e3;let fresh=!top.hasP||top.got<300; // newest run still filling in
+  const was=liveKey();await getLive();if(liveKey()!==was){mergeLive();render();}
+  const top=D.om[0],cyc=Math.floor(Date.now()/(6*H*1e3))*6*H*1e3;let fresh=!D.gfs[0].live&&(!top.hasP||top.got<300); // newest run still filling in
   for(let r=cyc;!fresh&&r>top.run;r-=6*H*1e3){
     try{const j=await(await fetch(`https://single-runs-api.open-meteo.com/v1/forecast?${LOC}&forecast_hours=1&models=gfs013&run=${iso(r)}&hourly=temperature_2m`)).json();if(!j.error)fresh=true;}catch(e){}
   }

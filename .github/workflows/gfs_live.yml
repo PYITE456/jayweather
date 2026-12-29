@@ -1,0 +1,36 @@
+name: Pull the newest GFS run straight from NOAA
+on:
+  schedule:
+    - cron: '20 3,9,15,21 * * *'
+    - cron: '50 3,9,15,21 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['scripts/gfs_live.py', '.github/workflows/gfs_live.yml']
+permissions:
+  contents: write
+concurrency:
+  group: gfs-live
+  cancel-in-progress: false
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 175
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet eccodes
+      - name: Prepare the live-data branch (data only, kept off the main branch so it does not rebuild the site)
+        run: |
+          mkdir live && cd live && git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git fetch -q --depth 1 origin live-data; then git checkout -q -b live-data FETCH_HEAD; else git checkout -q --orphan live-data; fi
+      - name: Fetch forecast hours as NOAA posts them
+        env:
+          BUDGET_MIN: '150'
+          WAIT_NEW_MIN: ${{ github.event_name == 'schedule' && '50' || '0' }}
+          DUMP: '1'
+        run: python scripts/gfs_live.py
