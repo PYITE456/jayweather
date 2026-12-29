@@ -32,5 +32,4 @@ jobs:
         env:
           BUDGET_MIN: '150'
           WAIT_NEW_MIN: ${{ github.event_name == 'schedule' && '50' || '0' }}
-          DUMP: '1'
         run: python scripts/gfs_live.py
