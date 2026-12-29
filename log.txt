@@ -1,0 +1,18 @@
+10:37:17 newest run on NOAA: 2027-01-02 06Z
+10:37:17 filling in the previous run for like-for-like comparison
+10:41:20 published: GFS 2027-01-02 00Z through hour 119
+10:44:16 published: GFS 2027-01-02 00Z complete
+10:48:19 published: GFS 2027-01-02 06Z through hour 135
+10:50:11 published: GFS 2027-01-02 06Z through hour 306
+10:51:29 published: GFS 2027-01-02 06Z through hour 309
+10:52:49 published: GFS 2027-01-02 06Z through hour 315
+10:54:08 published: GFS 2027-01-02 06Z through hour 318
+10:55:27 published: GFS 2027-01-02 06Z through hour 321
+10:56:47 published: GFS 2027-01-02 06Z through hour 327
+11:03:07 published: GFS 2027-01-02 06Z through hour 330
+11:03:26 published: GFS 2027-01-02 06Z through hour 357
+11:04:45 published: GFS 2027-01-02 06Z through hour 360
+11:06:08 published: GFS 2027-01-02 06Z through hour 366
+11:07:29 published: GFS 2027-01-02 06Z through hour 372
+11:08:47 published: GFS 2027-01-02 06Z through hour 375
+11:10:08 published: GFS 2027-01-02 06Z through hour 381
