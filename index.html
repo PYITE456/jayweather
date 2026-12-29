@@ -89,6 +89,7 @@ svg .o1,svg .o2,svg .o3,svg .o4,svg .o5{opacity:1}
 .aspw{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-start}.rose{width:190px;height:190px;flex:none}.rose path{stroke:var(--card);stroke-width:2}.aspw>div{flex:1;min-width:240px}.aspb{font-size:16px;margin:4px 0 8px}.aspw ul{margin:6px 0;padding-left:18px;font-size:14px}.aspw li{margin:4px 0}
 .jarc{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round}.rose .jarc{stroke:var(--ink)}.jay{font-size:14.5px;margin:8px 0;padding:8px 10px;border-left:3px solid var(--ink);background:var(--bg);border-radius:4px}
 .hd{display:flex;align-items:center;gap:12px;margin-bottom:12px}.hd .sub{margin:0}.logo{width:56px;height:56px;border-radius:50%;flex:none}
+.vc{font-size:12.5px;color:var(--ink2);margin:2px 0 0}
 </style>
 </head>
 <body>
@@ -555,7 +556,7 @@ function render(){
 
 /* ---------- shell ---------- */
 $('app').innerHTML=`
-<header class="hd"><img class="logo" src="logo-v4.png" alt="JayCast logo" width="56" height="56"><div><h1>JayCast</h1><p class="sub">How each new GFS run changes the snow forecast for Jay Peak, Vermont.</p></div></header>
+<header class="hd"><img class="logo" src="logo-v4.png" alt="JayCast logo" width="56" height="56"><div><h1>JayCast</h1><p class="sub">How each new GFS run changes the snow forecast for Jay Peak, Vermont.</p><p id="vc" class="vc" hidden></p></div></header>
 <div class="ctl vw"><div class="seg" role="group" aria-label="View"><button data-view="trk">Storm tracker</button><button data-view="out">Long-term outlook</button><button data-view="fh">Foothills Weather</button></div></div>
 <div id="out" hidden></div>
 <div id="fh" hidden></div>
@@ -603,6 +604,19 @@ $('app').innerHTML=`
 </div>
 <footer>Weather data from <a href="https://open-meteo.com/">Open-Meteo.com</a>: NOAA GFS, GEFS and HRRR, and ECMWF IFS. Location 44.924, −72.526. A personal project, not affiliated with Jay Peak Resort.</footer>`;
 $('hz').value=S.horizon;$('nr').value=S.nRuns;
+
+/* ---------- visitor counter (Abacus, a free public counting service) ---------- */
+(async()=>{
+  const base='https://abacus.jasoncameron.dev/',ns='pyite456-jaycast',call=async p=>{const r=await fetch(base+p);if(!r.ok)throw new Error(r.status);return(await r.json()).value;};
+  try{
+    let seen=false;try{seen=localStorage.getItem('jp2|seen')==='1';}catch(e){}
+    const views=await call(`hit/${ns}/views`); // every page load
+    const visitors=await call(`${seen?'get':'hit'}/${ns}/visitors`).catch(()=>seen?call(`hit/${ns}/visitors`):null); // once per browser
+    try{localStorage.setItem('jp2|seen','1');}catch(e){}
+    if(typeof views!=='number')return;
+    const el=$('vc');el.textContent=`${typeof visitors==='number'?visitors.toLocaleString()+' visitor'+(visitors===1?'':'s')+' · ':''}${views.toLocaleString()} page view${views===1?'':'s'}`;el.hidden=false;
+  }catch(e){} // the counter is optional: stay hidden if the service is unreachable
+})();
 
 /* ---------- long-term outlook ---------- */
 const STD='Measured in standard deviations from normal. Between −0.5 and +0.5 is neutral, beyond ±1 is a clear signal, and beyond ±2 is strong.';
