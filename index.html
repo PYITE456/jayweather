@@ -97,7 +97,6 @@ svg .o1,svg .o2,svg .o3,svg .o4,svg .o5{opacity:1}
 .leaflet-tooltip.radlab{background:var(--card);color:var(--ink);border:1px solid var(--bd);font-weight:600;box-shadow:none;padding:1px 6px}.leaflet-tooltip.radlab:before{display:none}
 .leaflet-container{font:inherit}.vw .seg{max-width:100%;overflow-x:auto}.vw .seg button{white-space:nowrap}
 @media(max-width:480px){.vw .seg button{padding:7px 9px;font-size:13.5px}}
-.pb{fill:var(--blue)}.pstat{display:flex;flex-wrap:wrap;gap:8px 28px;margin:6px 0 10px}.pstat div{display:flex;flex-direction:column}.pstat b{font-size:22px;font-variant-numeric:tabular-nums}.pstat span{font-size:12.5px;color:var(--ink2)}
 </style>
 </head>
 <body>
@@ -332,7 +331,7 @@ async function load(){
       firstRun(c6,async r=>{const x=await getRun('ncep_nbm_conus',r,'precipitation,snowfall,temperature_2m',264);return{run:r,elev:x.elev,t:x.h.time,p:x.h.precipitation.map((v,i)=>v==null&&i===0?0:v),s:x.h.snowfall.map((v,i)=>v==null&&i===0?0:v),t2:x.h.temperature_2m};})]);
     await getLive();
     D={now,om:gfs,gfs,others:[ec,hr].filter(Boolean),gefs,eens,nbm,loaded:Date.now()};
-    mergeLive();render();loadPast();
+    mergeLive();render();
   }catch(e){$('status').textContent='Could not load data: '+e.message;}
   document.body.classList.remove('busy');
 }
@@ -393,36 +392,6 @@ function oroChart(w){ // hourly orographic lift potential over the long-range vi
   const hit=el.querySelector('.hit'),tip=el.querySelector('.tip'),svg=el.querySelector('svg');
   const mv=x=>{const bx=svg.getBoundingClientRect(),h=hs[Math.floor(((x.clientX-bx.left)/bx.width*Wd-l)/bw)];if(!h)return;
     tip.hidden=false;tip.innerHTML=`<b>${fFull.format((h.t-H)*1e3)} ET</b><div>Level <b>${(h.h*5).toFixed(1)}</b> of 5, ${ORO_L[olvl(h.h)].toLowerCase()}</div><div>Wind ${compass(h.di)} ${h.mph.toFixed(0)} mph · humidity ${h.rh.toFixed(0)}%</div><div>Froude ${h.fr==null?'n/a':h.fr.toFixed(1)} · summit ${h.ts==null?'n/a':h.ts.toFixed(0)+' °F'}</div>`;
-    tip.style.left=Math.min(bx.width-200,Math.max(0,x.clientX-bx.left+12))+'px';tip.style.top='4px';};
-  hit.addEventListener('pointermove',mv);hit.addEventListener('pointerdown',mv);hit.addEventListener('pointerleave',()=>{tip.hidden=true;});
-}
-// Snow over the last 48 hours: the model's own hour-by-hour estimate for the summit (not a measurement)
-let PAST=null,pastAt=0;
-async function loadPast(){
-  if(Date.now()-pastAt<20*60e3)return;pastAt=Date.now();
-  try{const j=await getJSON(`https://api.open-meteo.com/v1/gfs?${LOC}&elevation=nan&past_hours=48&forecast_hours=1&models=gfs_seamless&hourly=${V_SFC},${V_PRS}`);const o={elev:j.elevation,h:j.hourly};PAST=build('past',0,o,o);}catch(e){PAST=null;}
-  pastCard();
-}
-function pastCard(){
-  const el=$('past');if(!PAST){el.hidden=true;return;}
-  const now=Math.floor(Date.now()/36e5)*H,hs=hourly(PAST,now-48*H,now).map(h=>({...h,in:h.snow!=null?h.snow:h.swe*10/25.4}));
-  if(hs.length<24){el.hidden=true;return;}
-  const sum=(a,k)=>a.reduce((q,h)=>q+(h[k]||0),0),cut=now-24*H,l24=hs.filter(h=>h.t>cut),p24=hs.filter(h=>h.t<=cut),tot=sum(hs,'in'),anyK=hs.some(h=>h.snow!=null);
-  const N=hs.length,Wd=900,Ht=210,l=40,r=12,tp=10,bt=30,bw=(Wd-l-r)/N,mxv=Math.max(...hs.map(h=>h.in)),step=[0.1,0.25,0.5,1,2].find(q=>mxv/q<=5)||5,mx=Math.max(step,Math.ceil(mxv/step-1e-9)*step),y=v=>Ht-bt-v/mx*(Ht-tp-bt);
-  let g='';for(let v=0;v<=mx+1e-9;v+=step)g+=`<line class="grid" x1="${l}" x2="${Wd-r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ax" x="${l-6}" y="${(y(v)+4).toFixed(1)}" text-anchor="end">${+v.toFixed(2)}</text>`;
-  let bars='';
-  hs.forEach((h,j)=>{const x=l+j*bw,hr=lhour((h.t-H)*1e3);
-    if(hr===0){g+=`<line class="grid" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${tp}" y2="${Ht-bt}"/><text class="ax" x="${(x+3).toFixed(1)}" y="${Ht-bt+16}">${fDay.format((h.t-H)*1e3)}</text>`;}
-    else if(hr===12)g+=`<text class="ax" x="${x.toFixed(1)}" y="${Ht-bt+16}" text-anchor="middle">noon</text>`;
-    if(h.in>=0.005){const hh=Math.max(2,Ht-bt-y(h.in));bars+=`<rect class="pb" x="${(x+1).toFixed(1)}" y="${(Ht-bt-hh).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${hh.toFixed(1)}" rx="2"/>`;}});
-  el.hidden=false;
-  el.innerHTML=`<h2>Snow in the last 48 hours <small>summit estimate, by hour</small></h2>
-    <div class="pstat"><div><b>${f(sum(l24,'in'),1)} in</b><span>last 24 hours</span></div><div><b>${f(sum(p24,'in'),1)} in</b><span>24 hours before that</span></div><div><b>${f(tot,1)} in</b><span>48-hour total</span></div><div><b>${f(sum(hs,'swe')/25.4,2)} in</b><span>liquid in that snow</span></div></div>
-    ${tot<0.05?'<p class="na">No snow estimated in the last 48 hours.</p>':`<div class="chart"><svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="Estimated hourly snowfall at the summit over the last 48 hours, in inches"><g>${g}</g>${bars}<rect class="hit" x="${l}" y="${tp}" width="${Wd-l-r}" height="${Ht-tp-bt}" fill="transparent"/></svg><div class="tip" hidden></div></div>`}
-    <p class="hint">Each bar is one hour of snowfall in inches${anyK?', using the Kuchera ratio for that hour':' at 10:1'}. This is the weather model’s short-range estimate for Jay’s summit, not a measurement, so it can differ from the resort’s snow report, especially in upslope snow that models undercount.</p>`;
-  const hit=el.querySelector('.hit');if(!hit)return;const tip=el.querySelector('.tip'),svg=el.querySelector('svg'),ch=el.querySelector('.chart');ch.scrollLeft=ch.scrollWidth; // on narrow screens start at the most recent hours
-  const mv=x=>{const bx=svg.getBoundingClientRect(),h=hs[Math.floor(((x.clientX-bx.left)/bx.width*Wd-l)/bw)];if(!h)return;
-    tip.hidden=false;tip.innerHTML=`<b>Hour ending ${fFull.format(h.t*1e3)} ET</b><div>Snow <b>${f(h.in,1)} in</b>${h.ratio!=null&&h.swe>0?' at '+h.ratio.toFixed(0)+':1':''}</div><div>Liquid ${f(h.swe/25.4,2)} in${h.ts==null?'':' · summit '+h.ts.toFixed(0)+' °F'}</div>`;
     tip.style.left=Math.min(bx.width-200,Math.max(0,x.clientX-bx.left+12))+'px';tip.style.top='4px';};
   hit.addEventListener('pointermove',mv);hit.addEventListener('pointerdown',mv);hit.addEventListener('pointerleave',()=>{tip.hidden=true;});
 }
@@ -626,7 +595,6 @@ $('app').innerHTML=`
 <p id="status" class="status">Loading…</p>
 <section id="trends" class="card notes"></section>
 <section id="tiles" class="tiles"></section>
-<section id="past" class="card" hidden></section>
 <section class="card"><h2>Run-to-run changes <small id="winT"></small></h2>
   <p class="hint">Newest run on top. The small line under each number is the change from the run before it. Blue shading means snowier, colder or wetter than the prior run; red means the opposite.</p>
   <div class="scroll"><table id="runs"></table></div>
