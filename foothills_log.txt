@@ -1,4 +1,4 @@
-2026-12-29T07:37:08Z
+2026-12-29T15:56:40Z
 stations on account: 1 | fields in latest reading: 28
-history pages read: 4 | readings: 1152
+history pages read: 3 | readings: 864
 days stored: 400 | first 2025-11-25 | last 2026-12-29 | recent points: 94
